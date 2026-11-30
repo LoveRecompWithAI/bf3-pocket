@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="assets/intro.gif" alt="Battlefield 3 intro" width="100%">
+<img src="assets/demo-1.gif" alt="BF3 Pocket gameplay on iPhone" width="48%">
+<img src="assets/demo-2.gif" alt="BF3 Pocket gameplay on iPhone" width="48%">
+<br>
+<img src="assets/demo-3.gif" alt="BF3 Pocket gameplay on iPhone" width="48%">
 
 # BF3 Pocket
 
@@ -23,8 +26,9 @@
 
 - **This repository does NOT contain the game and provides no game files.** It contains only original source code.
   No executable, data, archive, texture, shader, sound, map, script, dump or EA/DICE binary is included. The only
-  exception is the short animated clip at the top of this page, taken from the game's intro: it is © Electronic Arts /
-  DICE, shown for illustration only, and will be removed on request.
+  exception is the short animated clips at the top of this page: screen recordings of this port running on an
+  iPhone. The footage they show is © Electronic Arts / DICE, used for illustration only, and will be removed on
+  request.
 - **Prebuilt IPA.** The IPA attached to the GitHub Releases is a build of this project. Like any build of this
   project, it embeds the game's code recompiled for ARM64, which is derived from the game's executable.
   It contains **no game data** (no assets, textures, videos, sounds, maps) and you still need your own legal

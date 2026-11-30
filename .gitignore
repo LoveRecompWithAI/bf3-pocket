@@ -102,7 +102,9 @@ screenshots_private/
 *.jpg
 *.jpeg
 *.gif
-!assets/intro.gif
+!assets/demo-1.gif
+!assets/demo-2.gif
+!assets/demo-3.gif
 ios/AppIcon.png
 
 # ---- Personal data, credentials, signing, device pairing --------------
