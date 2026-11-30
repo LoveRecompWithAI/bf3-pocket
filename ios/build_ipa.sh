@@ -6,6 +6,13 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 IOS_SDK="${IOS_SDK:-$HOME/.swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.1.sdk}"
 SWBIN="${SWBIN:-$HOME/.local/share/swiftly/bin}"
 
+SEED="$ROOT/ios/Sources/BF3Launcher/seed_shader_cache.h"
+if [ ! -f "$SEED" ]; then
+  printf '%s\n' '#pragma once' '#include <stddef.h>' '#include <stdint.h>' \
+    'static const uint8_t g_bf3SeedShaderCache[] = {0};' \
+    'static const size_t g_bf3SeedShaderCacheSize = 0u;' > "$SEED"
+fi
+
 cmake -S "$ROOT" -B "$ROOT/build-ios" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_SYSTEM_NAME=iOS \

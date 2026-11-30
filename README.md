@@ -36,7 +36,7 @@
 
 ## 📖 Table of contents
 
-[Overview](#-overview) · [Features](#-features) · [Screenshots](#-screenshots) · [Requirements](#-requirements) ·
+[Overview](#-overview) · [Features](#-features) · [Requirements](#-requirements) ·
 [Build & install](#-build--install) · [Usage](#-usage) · [Controls](#-controls) · [Architecture](#-architecture) ·
 [Troubleshooting](#-troubleshooting) · [Roadmap](#-roadmap) · [Contributing](#-contributing) ·
 [Credits](#-credits) · [License](#-license)
@@ -70,22 +70,8 @@ BF3 Pocket runs the Xbox 360 build of Battlefield 3 as a **native ARM64 iOS app*
 | 🏃 | **Auto-sprint** | Push the stick to the sprint zone to lock sprinting; any action cancels it |
 | ⚙️ | **Graphics menu** | **Low / Medium / High** presets plus shadows, post-processing, particles and view-distance levels |
 | 🔲 | **Anti-aliasing** | **FXAA / SMAA / TAA** post-process passes and **MSAA** when the device supports it |
-| 🎮 | **Xbox controller** | MFi/Xbox controllers through `GameController` / SDL3, with hot-plug |
+| 🎮 | **Xbox controller** | Tested with an Xbox Series X controller (same controls as the original game); hot-plug through `GameController` / SDL3 |
 | 🧪 | **Diagnostics** | Live FPS/frame-time HUD, stutter buckets, pacing trace, USB/LAN telemetry bridge |
-
-## 📸 Screenshots
-
-> No screenshots are shipped. Add yours in [`docs/screenshots/`](docs/screenshots/README.md) (instructions inside),
-> then uncomment the lines below.
-
-<!--
-<p align="center">
-  <img src="docs/screenshots/01-gameplay.png" width="48%">
-  <img src="docs/screenshots/02-touch-controls.png" width="48%">
-  <img src="docs/screenshots/04-graphics-menu.png" width="48%">
-  <img src="docs/screenshots/03-controls-editor.png" width="48%">
-</p>
--->
 
 ## 📋 Requirements
 
@@ -136,17 +122,8 @@ account is stored in this repository.
 **App icon.** The project ships without an icon. Add your own `ios/AppIcon.png` and re-add
 `iconPath: AppIcon.png` to [`ios/xtool.yml`](ios/xtool.yml). Do not use official box art.
 
-**Optional shader seed.** `ios/Sources/BF3Launcher/seed_shader_cache.h` is a generated, game-derived prewarm cache and
-is not distributed. Create a header with an empty array and `g_bf3SeedShaderCacheSize = 0` to build without it:
-
-```c
-// ios/Sources/BF3Launcher/seed_shader_cache.h (git-ignored)
-#pragma once
-#include <stddef.h>
-#include <stdint.h>
-static const uint8_t g_bf3SeedShaderCache[] = {0};
-static const size_t  g_bf3SeedShaderCacheSize = 0u;
-```
+**Shader seed.** `ios/Sources/BF3Launcher/seed_shader_cache.h` is a generated, game-derived prewarm cache and is
+not distributed. `ios/build_ipa.sh` creates an empty one automatically when it is missing.
 
 ## ▶️ Usage
 
@@ -163,18 +140,21 @@ Debug helpers: [`tools/ios_usb_debug.py`](tools/ios_usb_debug.py) streams live t
 
 ## 🎮 Controls
 
-| Action | Touch | Controller |
-|---|---|---|
-| Move | Left virtual stick | Left stick |
-| Look | Right-side drag | Right stick |
-| Fire | Large fire button (left and right variants) | RT |
-| Aim (ADS) | *Aim* button, toggle or hold | LT |
-| **Aim + fire** | *Aim + Fire* button, one tap | — |
-| Auto-sprint | Push the left stick into the sprint zone | L3 |
-| Jump | A button | A |
-| Edit layout | Controls editor: drag, resize, set opacity | — |
+**Controller.** The controls are the same as the Xbox 360 original, so you can play with an Xbox controller.
+It has been **tested with an Xbox Series X controller**. Other controllers (PlayStation DualSense/DualShock, generic
+MFi, ...) are **untested** and will most likely **not work** until their mapping is implemented. Contributions welcome.
 
-Every button can be moved and saved from the in-game editor. Xbox/MFi controllers take over automatically.
+**Touch.**
+
+| Action | Control |
+|---|---|
+| Move | Left virtual stick |
+| Fire | Large fire button (left and right variants) |
+| Aim (ADS) | *Aim* button, toggle or hold |
+| **Aim + fire** | *Aim + Fire* button, one tap |
+| Auto-sprint | Push the left stick into the sprint zone; any action cancels it |
+| Jump | Jump button |
+| Edit layout | Controls editor: drag, resize, set opacity, then save |
 
 ## 🏗️ Architecture
 
@@ -200,23 +180,33 @@ Start with [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (file-by-file map) and
 | Link error for `libMoltenVK.a` | Build MoltenVK for iOS or add the prebuilt xcframework (see step 3) |
 | Out-of-memory crash on launch | Use a device with 8 GB RAM; the entitlements in `ios/BF3.entitlements` must be signed in |
 | Slow first boot | Shader/pipeline caches are being built; wait for the first run to finish |
-| Occasional duplicated frames | Known; see [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) |
+| Occasional duplicated frames / low 1 % low | Known, top priority; see [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) |
+| Controller does nothing | Only Xbox controllers are tested; other brands are not implemented yet |
 | App does not install | Check the signing identity and that the device is in Developer Mode |
 
 ## 🗺️ Roadmap
 
-- [ ] Remove the remaining frame-time stutter
+### 🔥 Help wanted: frame-time stability
+The game runs at **30 FPS most of the time**, but the **1 % low is still rough** and some frames are shown twice.
+This is the number one problem of the project. If you can help, you will have my huge gratitude: profiling,
+frame pacing, shader/pipeline compilation hitches, memory streaming, anything. Start with
+[`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) (how to measure, what is already done, ideas to try) and open an
+issue or a pull request. Do not hesitate to ask questions.
+
+### Next
+- [ ] Remove the remaining frame-time stutter and improve the 1 % low
+- [ ] Support for other controllers (PlayStation, generic MFi, ...)
 - [ ] Foliage / undergrowth streaming fixes
 - [ ] Rare textures that never load
 - [ ] Multiplayer groundwork (`runtime/online/`)
-- [ ] Prebuilt, repeatable build on macOS / Xcode
+- [ ] Repeatable build on macOS / Xcode
 - [ ] Localised launcher and controls UI
 
 ## 🤝 Contributing
 
 Pull requests are welcome. Before opening one:
 
-1. Never add game content, logs, dumps, screenshots with personal data, certificates or keys.
+1. Never add game content, logs, dumps, images with personal data, certificates or keys.
 2. Run `./scripts/check_repo.sh`; it must print `OK`.
 3. Keep changes focused, document non-obvious behaviour in comments, and follow the existing style.
 4. Open an issue first for large changes.

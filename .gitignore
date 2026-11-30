@@ -97,16 +97,11 @@ screenshots_private/
 *.mov
 *.mp4
 *.heic
-# Screenshots: only the explicit allow-list under docs/screenshots/ is tracked
+# Images are blocked, except the README header animation
 *.png
 *.jpg
 *.jpeg
 *.gif
-!docs/screenshots/
-!docs/screenshots/*.png
-!docs/screenshots/*.jpg
-!docs/screenshots/*.jpeg
-!docs/screenshots/*.gif
 !assets/intro.gif
 ios/AppIcon.png
 
