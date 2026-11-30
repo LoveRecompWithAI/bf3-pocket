@@ -25,6 +25,10 @@
   No executable, data, archive, texture, shader, sound, map, script, dump or EA/DICE binary is included. The only
   exception is the short animated clip at the top of this page, taken from the game's intro: it is © Electronic Arts /
   DICE, shown for illustration only, and will be removed on request.
+- **Prebuilt IPA.** The IPA attached to the GitHub Releases is a build of this project. Like any build of this
+  project, it embeds the game's code recompiled for ARM64, which is derived from the game's executable.
+  It contains **no game data** (no assets, textures, videos, sounds, maps) and you still need your own legal
+  copy of the game's data to run it. It is provided as-is and will be removed on request.
 - **You must own a legal copy of Battlefield 3 for Xbox 360 (original disc)** and extract the data yourself with your
   own tools. This project gives no links, no help and no instructions for obtaining the game by any other means.
 - **Unofficial project.** Not affiliated with, endorsed or approved by Electronic Arts Inc. or DICE. Battlefield and
@@ -89,6 +93,11 @@ The app asks for the `increased-memory-limit` and `extended-virtual-addressing` 
 ([`ios/BF3.entitlements`](ios/BF3.entitlements)); expect a 4–5 GB working set.
 
 ## 🛠️ Build & install
+
+**Prebuilt IPA:** download `BF3Pocket-*-unsigned.ipa` from the [Releases](../../releases) page and sign/install it
+with your own Apple ID (xtool, Sideloadly, AltStore, ...). You still need your own game data (see *Usage*).
+
+**Or build it yourself:**
 
 ```bash
 # 1. Clone
