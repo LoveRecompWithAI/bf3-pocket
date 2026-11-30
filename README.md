@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="BF3 Pocket" width="100%">
+<img src="assets/intro.gif" alt="Battlefield 3 intro" width="100%">
 
 # BF3 Pocket
 
@@ -22,7 +22,9 @@
 ## ⚠️ Legal notice — read first
 
 - **This repository does NOT contain the game and provides no game files.** It contains only original source code.
-  No executable, data, archive, texture, shader, video, sound, map, script, dump or EA/DICE binary is included.
+  No executable, data, archive, texture, shader, sound, map, script, dump or EA/DICE binary is included. The only
+  exception is the short animated clip at the top of this page, taken from the game's intro: it is © Electronic Arts /
+  DICE, shown for illustration only, and will be removed on request.
 - **You must own a legal copy of Battlefield 3 for Xbox 360 (original disc)** and extract the data yourself with your
   own tools. This project gives no links, no help and no instructions for obtaining the game by any other means.
 - **Unofficial project.** Not affiliated with, endorsed or approved by Electronic Arts Inc. or DICE. Battlefield and
