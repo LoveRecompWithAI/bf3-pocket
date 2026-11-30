@@ -174,11 +174,17 @@ not distributed. `ios/build_ipa.sh` creates an empty one automatically when it i
 
 **Requirements recap.**
 
-| | Minimum | Tested / recommended |
-|---|---|---|
-| Device | iPhone with A17 Pro or newer, 8 GB RAM | iPhone 16 Pro Max |
-| iOS | 17.0+ | 17+ |
-| Account | Free Apple ID (7-day signing) | Developer account (extended memory entitlement) |
+| | Requirement |
+|---|---|
+| Device | **Tested only on an iPhone 16 Pro Max.** No other iPhone has been tried |
+| iOS | 17.0+ |
+| JIT | **Should not be needed**: the game code is recompiled ahead of time. Not verified on a device without JIT |
+| Account | Free Apple ID (7-day signing) or a developer account |
+
+> **Untested on other devices.** In theory any iPhone running iOS 17 or later should be able to run it, with or
+> without JIT, but that has not been verified: it is a guess, not a promise. The app uses a lot of memory (about
+> 4–5 GB on the tested phone), so devices with less RAM may be killed by iOS. If you try another device, please
+> open an issue and tell us what happened.
 
 The app asks for the `increased-memory-limit` and `extended-virtual-addressing` entitlements
 ([`ios/BF3.entitlements`](ios/BF3.entitlements)); expect a 4–5 GB working set.
@@ -234,7 +240,7 @@ Start with [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (file-by-file map) and
 | Launcher says data is missing | Copy the **extracted** files (not the `.iso`): `BF.Main.xex` and `Data/layout.toc` must sit directly in **On My iPhone ▸ BF3App** or one folder below it |
 | `missing .../xex/disc2/...` while regenerating | Put your extracted `.xex` files in `xex/disc2/` first (Step 4 of *Build from source*) |
 | Link error for `libMoltenVK.a` | Build MoltenVK for iOS or add the prebuilt xcframework (see step 3) |
-| Out-of-memory crash on launch | Use a device with 8 GB RAM; the entitlements in `ios/BF3.entitlements` must be signed in |
+| Out-of-memory crash on launch | The app needs about 4–5 GB (tested on a phone with 8 GB); the entitlements in `ios/BF3.entitlements` must be signed in |
 | Slow first boot | Shader/pipeline caches are being built; wait for the first run to finish |
 | Occasional duplicated frames / low 1 % low | Known, top priority; see [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) |
 | Controller does nothing | Only Xbox controllers are tested; other brands are not implemented yet |
