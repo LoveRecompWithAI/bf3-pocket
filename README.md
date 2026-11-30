@@ -40,7 +40,7 @@
 
 ## 📖 Table of contents
 
-[Overview](#-overview) · [Features](#-features) · [Requirements](#-requirements) ·
+[Overview](#-overview) · [Features](#-features) ·
 [Build & install](#-build--install) · [Usage](#-usage) · [Controls](#-controls) · [Architecture](#-architecture) ·
 [Troubleshooting](#-troubleshooting) · [Roadmap](#-roadmap) · [Contributing](#-contributing) ·
 [Credits](#-credits) · [License](#-license)
@@ -77,27 +77,69 @@ BF3 Pocket runs the Xbox 360 build of Battlefield 3 as a **native ARM64 iOS app*
 | 🎮 | **Xbox controller** | Tested with an Xbox Series X controller (same controls as the original game); hot-plug through `GameController` / SDL3 |
 | 🧪 | **Diagnostics** | Live FPS/frame-time HUD, stutter buckets, pacing trace, USB/LAN telemetry bridge |
 
-## 📋 Requirements
-
-| | Minimum | Tested / recommended |
-|---|---|---|
-| Device | iPhone with A17 Pro or newer, 8 GB RAM | iPhone 16 Pro Max |
-| iOS | 17.0+ | 17+ with JIT-capable sideloading |
-| Build host | Linux x86_64 or macOS with CMake ≥ 3.20, Ninja, Clang, Python 3, Git | Linux x86_64 (the scripts are written for it) |
-| Toolchain | [xtool](https://github.com/xtool-org/xtool) + Swift (Swiftly) + iOS SDK | — |
-| MoltenVK | iOS static library (`make ios`, needs macOS) or a prebuilt `MoltenVK.xcframework` | — |
-| Game | **Your own** Battlefield 3 (Xbox 360) disc, disc 2 (single-player campaign), extracted | — |
-| Account | Free Apple ID (7-day signing) or developer account | Developer account (extended memory entitlement) |
-
-The app asks for the `increased-memory-limit` and `extended-virtual-addressing` entitlements
-([`ios/BF3.entitlements`](ios/BF3.entitlements)); expect a 4–5 GB working set.
-
 ## 🛠️ Build & install
 
-**Prebuilt IPA:** download `BF3Pocket-*-unsigned.ipa` from the [Releases](../../releases) page and sign/install it
-with your own Apple ID (xtool, Sideloadly, AltStore, ...). You still need your own game data (see *Usage*).
+> You need **your own legal copy of Battlefield 3 for Xbox 360, disc 2 (single-player campaign)**, as an image of
+> your own disc. Nothing else is needed from the game, and nothing is downloaded by this project.
 
-**Or build it yourself:**
+### Step 1: extract the game files from your disc image (on your computer)
+
+The app does **not** read the `.iso` directly. Extract it first with [`extract-xiso`](https://github.com/XboxDev/extract-xiso)
+(open-source), or any Xbox 360 disc extractor you trust:
+
+```bash
+git clone https://github.com/XboxDev/extract-xiso.git && cd extract-xiso
+cmake -S . -B build && cmake --build build
+./build/extract-xiso -d ~/bf3-disc2 -x "/path/to/your-disc2.iso"
+```
+
+Check that the extracted folder contains at least:
+
+```
+Default.xex   BF.Main.xex   Engine.BuildInfo.xex
+Data/layout.toc   Data/initfs_Xenon   Data/Xenon/...
+```
+
+(they may also sit inside a `disc2/` sub-folder, the launcher finds them either way).
+
+### Step 2: get the app
+
+**Option A, prebuilt (easiest).** Download `BF3Pocket-*-unsigned.ipa` from the [Releases](../../releases) page.
+
+**Option B, build it yourself.** See [Build from source](#build-from-source) below.
+
+### Step 3: sign and install it on your iPhone
+
+Sign the IPA with **your own Apple ID** and install it with one of: [xtool](https://github.com/xtool-org/xtool)
+(`xtool install --usb BF3Pocket-*-unsigned.ipa`), Sideloadly or AltStore. Enable *Developer Mode* on the iPhone
+(Settings ▸ Privacy & Security). Nothing about your account is stored in this repository.
+
+### Step 4: copy the game files to the iPhone
+
+Copy the **contents** of your extracted folder (not the `.iso`) into the app's folder:
+
+**Files app ▸ On My iPhone ▸ BF3App**
+
+| From | How |
+|---|---|
+| Mac | Finder ▸ your iPhone ▸ *Files* tab ▸ drag the files onto **BF3App** |
+| Windows | iTunes / Apple Devices ▸ *File Sharing* ▸ **BF3App** ▸ *Add Folder* |
+| Any | USB drive or cloud storage ▸ Files app ▸ copy into **On My iPhone ▸ BF3App** |
+
+The data is several GB, so the copy takes a while. Keep the folder structure unchanged.
+
+### Step 5: launch
+
+Open the app. If the files are missing it shows an install-help screen and keeps checking, so it starts by itself
+once the copy is finished. The **first launch is slow** (shaders and pipelines are compiled and cached); later
+launches are much faster. Use the in-game **graphics menu** to pick *Low / Medium / High* and an anti-aliasing mode.
+
+---
+
+### Build from source
+
+Requires Linux x86_64 (the scripts are written for it) or macOS, with CMake ≥ 3.20, Ninja, Clang, Python 3, Git,
+[xtool](https://github.com/xtool-org/xtool) and a Swift toolchain (Swiftly) with the iOS SDK.
 
 ```bash
 # 1. Clone
@@ -106,27 +148,23 @@ git clone https://github.com/LoveRecompWithAI/bf3-pocket.git && cd bf3-pocket
 # 2. Fetch third-party sources into refs/ (XenonRecomp, MoltenVK, ...) and apply the XenonRecomp patch
 ./scripts/setup_refs.sh
 
-# 3. Build MoltenVK for iOS (macOS), or drop a prebuilt MoltenVK.xcframework in
+# 3. Build MoltenVK for iOS (macOS), or drop a prebuilt MoltenVK.xcframework into
 #    refs/moltenvk/MoltenVK/MoltenVK/static/
 ( cd refs/moltenvk/MoltenVK && ./fetchDependencies --ios && make ios )
 
-# 4. Put YOUR extracted game files under xex/  (git-ignored):
+# 4. Put the files you extracted in Step 1 under xex/disc2/ (git-ignored):
 #      xex/disc2/Default.xex  xex/disc2/BF.Main.xex  xex/disc2/Engine.BuildInfo.xex
-#    Extract them from your own disc with a tool of your choice.
+mkdir -p xex/disc2 && cp ~/bf3-disc2/*.xex xex/disc2/
 
-# 5. Recompile your binaries locally (generates recomp/ppc*/, never committed)
+# 5. Recompile your own binaries locally (generates recomp/ppc*/, never committed)
 ./tools/regenerate_recomp.sh
 
-# 6. Populate dependency sources once (SDL3 + XMA FFmpeg), then build the IPA
+# 6. Fetch SDL3 + the XMA FFmpeg once, then build the IPA
 cmake -S . -B build-linux -G Ninja -DBF3_USE_SDL=ON
-./ios/build_ipa.sh        # uses IOS_SDK and SWBIN env vars if your paths differ
-
-# 7. Install with xtool (USB) and launch
-xtool install --usb ios/BF3App.ipa
+./ios/build_ipa.sh        # set IOS_SDK / SWBIN if your paths differ  ->  ios/BF3App.ipa
 ```
 
-Apple will not let the app run without signing: `xtool` signs with your own Apple ID / team. Nothing about your
-account is stored in this repository.
+Then continue with **Step 3** (sign and install `ios/BF3App.ipa`), **Step 4** and **Step 5** above.
 
 **App icon.** The project ships without an icon. Add your own `ios/AppIcon.png` and re-add
 `iconPath: AppIcon.png` to [`ios/xtool.yml`](ios/xtool.yml). Do not use official box art.
@@ -134,15 +172,24 @@ account is stored in this repository.
 **Shader seed.** `ios/Sources/BF3Launcher/seed_shader_cache.h` is a generated, game-derived prewarm cache and is
 not distributed. `ios/build_ipa.sh` creates an empty one automatically when it is missing.
 
+**Requirements recap.**
+
+| | Minimum | Tested / recommended |
+|---|---|---|
+| Device | iPhone with A17 Pro or newer, 8 GB RAM | iPhone 16 Pro Max |
+| iOS | 17.0+ | 17+ |
+| Account | Free Apple ID (7-day signing) | Developer account (extended memory entitlement) |
+
+The app asks for the `increased-memory-limit` and `extended-virtual-addressing` entitlements
+([`ios/BF3.entitlements`](ios/BF3.entitlements)); expect a 4–5 GB working set.
+
 ## ▶️ Usage
 
-1. Copy your extracted game folder (it must contain `BF.Main.xex` and `Data/layout.toc`) into the app's
-   **Documents** folder: Finder / Files app → *BF3 Pocket*, or any file-transfer tool (file sharing is enabled).
-2. Launch the app. If the data is not found, the launcher shows an install-help screen.
-3. The first launch compiles shaders and pipelines and is slow; later launches reuse the on-disk caches.
-4. Open the **graphics menu** to pick *Low / Medium / High* and an anti-aliasing mode.
-5. Logs are written to the app's Documents folder (`bf3_diagnostic.log`). Read them on your computer; never post
-   them without checking for personal data.
+1. Install and copy your game files as described above.
+2. Launch the app and wait for the first-boot shader compilation.
+3. Pick a graphics preset and anti-aliasing mode in the graphics menu; edit the touch layout in the controls editor.
+4. Logs are written to the app's Documents folder (`bf3_diagnostic.log`). Never post them without checking for
+   personal data.
 
 Debug helpers: [`tools/ios_usb_debug.py`](tools/ios_usb_debug.py) streams live telemetry over USB or Wi-Fi
 (`BF3_DEVICE_IP=<phone ip>` for LAN), see [`docs/DEBUGGING.md`](docs/DEBUGGING.md).
@@ -184,8 +231,8 @@ Start with [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (file-by-file map) and
 
 | Symptom | Cause / fix |
 |---|---|
-| Launcher says data is missing | `BF.Main.xex` and `Data/layout.toc` must sit directly in Documents or one folder below it |
-| `missing .../xex/disc2/...` while regenerating | Put your extracted binaries in `xex/disc2/` first |
+| Launcher says data is missing | Copy the **extracted** files (not the `.iso`): `BF.Main.xex` and `Data/layout.toc` must sit directly in **On My iPhone ▸ BF3App** or one folder below it |
+| `missing .../xex/disc2/...` while regenerating | Put your extracted `.xex` files in `xex/disc2/` first (Step 4 of *Build from source*) |
 | Link error for `libMoltenVK.a` | Build MoltenVK for iOS or add the prebuilt xcframework (see step 3) |
 | Out-of-memory crash on launch | Use a device with 8 GB RAM; the entitlements in `ios/BF3.entitlements` must be signed in |
 | Slow first boot | Shader/pipeline caches are being built; wait for the first run to finish |
