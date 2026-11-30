@@ -1,0 +1,5 @@
+version: 1
+bundleID: io.bf3recomp.ios
+product: BF3App
+infoPath: Info.plist
+entitlementsPath: BF3.entitlements

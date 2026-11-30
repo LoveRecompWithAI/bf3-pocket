@@ -1,0 +1,7 @@
+[main]
+file_path = "../xex/disc2/Engine.BuildInfo.xex"
+out_directory_path = "ppc_buildinfo"
+switch_table_file_path = "buildinfo_switches.toml"
+
+restgprlr_14_address = 0x89016050
+savegprlr_14_address = 0x89016000

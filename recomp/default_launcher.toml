@@ -1,0 +1,7 @@
+[main]
+file_path = "../xex/disc2/Default.xex"
+out_directory_path = "ppc_launcher"
+switch_table_file_path = "default_switches.toml"
+
+restgprlr_14_address = 0x820130F0
+savegprlr_14_address = 0x820130A0
