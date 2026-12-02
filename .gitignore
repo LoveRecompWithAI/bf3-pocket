@@ -190,3 +190,15 @@ __pycache__/
 Thumbs.db
 .antigravity/
 .gemini/
+
+# Multiplayer / local bot data & personal builds (never tracked)
+dist-personal/
+backups/
+*.7z
+*.map
+*.nav
+*.bf3nav
+**/fun-bots/
+**/funbots/
+**/navcache/
+**/navs/

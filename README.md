@@ -79,32 +79,21 @@ BF3 Pocket runs the Xbox 360 build of Battlefield 3 as a **native ARM64 iOS app*
 | ⚙️ | **Graphics menu** | **Low / Medium / High** presets plus shadows, post-processing, particles and view-distance levels |
 | 🔲 | **Anti-aliasing** | **FXAA / SMAA / TAA** post-process passes and **MSAA** when the device supports it |
 | 🎮 | **Xbox controller** | Tested with an Xbox Series X controller (same controls as the original game); hot-plug through `GameController` / SDL3 |
-| 🧪 | **Diagnostics** | Live FPS/frame-time HUD, stutter buckets, pacing trace, USB/LAN telemetry bridge |
+| 🤖 | **Offline local multiplayer** | Team Deathmatch & Conquest (plus experimental Rush / Squad DM) vs. up to 15 bots, 4 difficulty levels, realistic aim & Havok LOS checks, 100% local (no EA servers) |
+| 🌐 | **Online P2P & LAN** | Direct UDP hole-punching P2P with WebSocket relay fallback, Bonjour LAN discovery, and optional self-hosted Cloudflare Workers lobby (`services/lobby-worker/`) |
+| 💿 | **Direct ISO import** | Stream-extract your own Xbox 360 Disc 1 & Disc 2 `.iso` directly from the iOS Files picker (no full-ISO copy, auto Disc 1/2 detection, cancel/resume) |
+| 🌍 | **EU languages & onboarding** | First-launch legal attestation (9 languages) and in-game language selector (`en, fr, de, es, it, pl, ru`) wired to Xbox 360 kernel settings |
+| 🧪 | **Diagnostics** | Live FPS/frame-time HUD, stutter buckets, pacing trace, USB/LAN telemetry bridge, and non-regression test suite (`tests/run_regression.sh`) |
 
 ## 🛠️ Build & install
 
-> You need **your own legal copy of Battlefield 3 for Xbox 360, disc 2 (single-player campaign)**, as an image of
-> your own disc. Nothing else is needed from the game, and nothing is downloaded by this project.
+> You need **your own legal copy of Battlefield 3 for Xbox 360** (Disc 2 for campaign, Disc 1 for multiplayer).
+> Nothing from the game is included or downloaded by this project.
 
-### Step 1: extract the game files from your disc image (on your computer)
+### Step 1: get your game data ready
 
-The app does **not** read the `.iso` directly. Extract it first with [`extract-xiso`](https://github.com/XboxDev/extract-xiso)
-(open-source), or any Xbox 360 disc extractor you trust:
-
-```bash
-git clone https://github.com/XboxDev/extract-xiso.git && cd extract-xiso
-cmake -S . -B build && cmake --build build
-./build/extract-xiso -d ~/bf3-disc2 -x "/path/to/your-disc2.iso"
-```
-
-Check that the extracted folder contains at least:
-
-```
-Default.xex   BF.Main.xex   Engine.BuildInfo.xex
-Data/layout.toc   Data/initfs_Xenon   Data/Xenon/...
-```
-
-(they may also sit inside a `disc2/` sub-folder, the launcher finds them either way).
+- **On iPhone (easiest):** open BF3 Pocket, accept the ownership attestation, pick your language, and select your own Disc 2 (and optionally Disc 1) `.iso` files directly from the iOS Files picker. The app streams and extracts only the required files automatically.
+- **Or extract on a computer:** you can still extract your `.iso` beforehand with [`extract-xiso`](https://github.com/XboxDev/extract-xiso) and copy the extracted folder (`Default.xex`, `BF.Main.xex`, `Engine.BuildInfo.xex`, `Data/layout.toc`, `Data/initfs_Xenon`, `Data/Xenon/...`) into **On My iPhone ▸ BF3App**.
 
 ### Step 2: get the app
 
@@ -264,9 +253,12 @@ issue or a pull request. Do not hesitate to ask questions.
 - [ ] Support for other controllers (PlayStation, generic MFi, ...)
 - [ ] Foliage / undergrowth streaming fixes
 - [ ] Rare textures that never load
-- [ ] Multiplayer groundwork (`runtime/online/`)
+- [x] Offline local multiplayer vs. bots (TDM & Conquest) & P2P / LAN foundation
+- [x] Direct Xbox 360 Disc 1 & Disc 2 ISO import on iOS
+- [x] First-launch attestation & EU language selector
+- [ ] Rush M-COM arming/disarming and bot vehicle driving
+- [ ] Two-device real-world iOS P2P/NAT testing
 - [ ] Repeatable build on macOS / Xcode
-- [ ] Localised launcher and controls UI
 
 ## 🤝 Contributing
 

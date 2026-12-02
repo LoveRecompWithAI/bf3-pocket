@@ -46,8 +46,11 @@ TinySHA1 (public domain / MIT), libmspack (LGPL-2.1), fmt (MIT), xxHash (BSD-2-C
 
 | File | Origin | License |
 |---|---|---|
+| `third_party/lua54/` | [Lua 5.4.7](https://www.lua.org/), Lua.org, PUC-Rio (`Copyright (C) 1994-2024 Lua.org, PUC-Rio`) | MIT (interpreter only, no JIT; used for optional user-supplied bot scripts) |
 | `third_party/renderdoc/renderdoc_app.h` | [RenderDoc](https://github.com/baldurk/renderdoc), Baldur Karlsson | MIT (header carries its own notice) |
 | `third_party/ffmpeg-xenia/*.h`, `*.c` | Generated FFmpeg configuration for the XMA build | LGPL-2.1-or-later |
+
+> **Optional bot scripts note:** The runtime includes an optional compatibility bridge for user-supplied Venice Unleashed Lua bot scripts (such as [fun-bots](https://github.com/Joe91/fun-bots)). Because `fun-bots` does not publish an open-source license, **no `fun-bots` code or `.map` data is included in this repository or in any published IPA**.
 
 ## Compatibility summary
 
