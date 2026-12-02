@@ -4,6 +4,9 @@
 #import <QuartzCore/QuartzCore.h>
 #include "bf3_ios.h"
 #include "seed_shader_cache.h"
+#include "bf3_mp_menu.h"
+#include "bf3_onboarding.h"
+#include "bf3_iso_import.h"
 
 extern void bf3_set_flight_recorder(int enabled);
 
@@ -46,6 +49,10 @@ static BOOL DirectoryHasBF3Files(NSString* dir) {
 }
 
 static NSString* LocateGameDirectory(void) {
+    // Personal build: bundled read-only game data inside the .app bundle (zero manual copy).
+    NSString* bundled = [[NSBundle mainBundle].resourcePath stringByAppendingPathComponent:@"PersonalGameData"];
+    if (bundled && DirectoryHasBF3Files(bundled)) return bundled;
+
     NSString* docs = DocumentsDirectory();
     if (DirectoryHasBF3Files(docs)) return docs;
 
@@ -1209,6 +1216,7 @@ typedef void (^BF3ControlEditDragBlock)(UIView* controlView, CGPoint deltaInSupe
     UIButton* _scaleButton;
     UIButton* _logButton;
     UILabel* _fpsBadge;
+    UILabel* _mpScoreBadge;   // offline MP: "US 12 - RU 9  (75)", hidden outside MP
     UIView* _gfxMenuPanel;
     UIButton* _presetBtns[3];
     UIButton* _optBtns[5][3];
@@ -1399,6 +1407,18 @@ typedef void (^BF3ControlEditDragBlock)(UIView* controlView, CGPoint deltaInSupe
         [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"bf3_show_fps"];
         _fpsBadge.hidden = NO;
         [self addSubview:_fpsBadge];
+        if (bf3_mp_session_active()) {
+            _mpScoreBadge = [[UILabel alloc] initWithFrame:CGRectZero];
+            _mpScoreBadge.textColor = UIColor.whiteColor;
+            _mpScoreBadge.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightHeavy];
+            _mpScoreBadge.textAlignment = NSTextAlignmentCenter;
+            _mpScoreBadge.backgroundColor = [UIColor colorWithWhite:0.04 alpha:0.58];
+            _mpScoreBadge.layer.cornerRadius = 11;
+            _mpScoreBadge.layer.masksToBounds = YES;
+            _mpScoreBadge.userInteractionEnabled = NO;
+            _mpScoreBadge.hidden = YES;
+            [self addSubview:_mpScoreBadge];
+        }
 
         _scaleButton = [UIButton buttonWithType:UIButtonTypeSystem];
         [_scaleButton setTitle:@"GFX ▾" forState:UIControlStateNormal];
@@ -1579,11 +1599,31 @@ typedef void (^BF3ControlEditDragBlock)(UIView* controlView, CGPoint deltaInSupe
     [editCtrlBtn addTarget:self action:@selector(openEditorFromGfxMenu) forControlEvents:UIControlEventTouchUpInside];
     [_gfxMenuPanel addSubview:editCtrlBtn];
 
+    if (bf3_mp_session_active()) {
+        CGRect pf = _gfxMenuPanel.frame;
+        pf.size.height += 38;
+        _gfxMenuPanel.frame = pf;
+        UIButton* quitBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+        quitBtn.frame = CGRectMake(14, 356, 292, 28);
+        [quitBtn setTitle:@"QUITTER LA PARTIE (MENU PRINCIPAL)" forState:UIControlStateNormal];
+        [quitBtn setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        quitBtn.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightHeavy];
+        quitBtn.backgroundColor = [UIColor colorWithRed:0.62 green:0.16 blue:0.14 alpha:0.9];
+        quitBtn.layer.cornerRadius = 8;
+        [quitBtn addTarget:self action:@selector(quitMultiplayerMatch) forControlEvents:UIControlEventTouchUpInside];
+        [_gfxMenuPanel addSubview:quitBtn];
+    }
+
     _gfxSummaryLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 294, 292, 58)];
     _gfxSummaryLabel.numberOfLines = 4;
     _gfxSummaryLabel.font = [UIFont monospacedSystemFontOfSize:9.0 weight:UIFontWeightMedium];
     _gfxSummaryLabel.textColor = [UIColor colorWithWhite:0.88 alpha:0.95];
     [_gfxMenuPanel addSubview:_gfxSummaryLabel];
+}
+
+- (void)quitMultiplayerMatch {
+    _gfxMenuPanel.hidden = YES;
+    bf3_mp_request_main_menu();
 }
 
 - (void)openEditorFromGfxMenu {
@@ -2234,6 +2274,12 @@ typedef void (^BF3ControlEditDragBlock)(UIView* controlView, CGPoint deltaInSupe
 }
 
 - (void)updatePerfStats {
+    if (_mpScoreBadge) {
+        char line[96];
+        const BOOL show = bf3_mp_status(line, (int)sizeof(line)) != 0;
+        _mpScoreBadge.hidden = !show;
+        if (show) _mpScoreBadge.text = [NSString stringWithUTF8String:line];
+    }
     const float fps = bf3_perf_fps();
     const float low1 = bf3_perf_1pct_low_fps();
     const float ms = bf3_perf_frame_ms();
@@ -2290,9 +2336,10 @@ typedef void (^BF3ControlEditDragBlock)(UIView* controlView, CGPoint deltaInSupe
     _toggleButton.frame     = CGRectMake(w * 0.5 - 230, top, 42, 22);
     _editLayoutButton.frame = CGRectMake(w * 0.5 - 184, top, 66, 22);
     _fpsBadge.frame         = CGRectMake(w * 0.5 - 114, top, 198, 22);
+    _mpScoreBadge.frame     = CGRectMake(w * 0.5 - 100, top + 26, 200, 22);
     _scaleButton.frame      = CGRectMake(w * 0.5 + 88,  top, 80, 22);
     _logButton.frame        = CGRectMake(w * 0.5 + 172, top, 40, 22);
-    _gfxMenuPanel.frame     = CGRectMake(w * 0.5 - 160, top + 26, 320, 360);
+    _gfxMenuPanel.frame     = CGRectMake(w * 0.5 - 160, top + 26, 320, bf3_mp_session_active() ? 398 : 360);
     _editorPanel.frame      = CGRectMake(w * 0.5 - 180, top + 26, 360, 128);
 
     if (w > 1.0 && h > 1.0 && (fabs(w - _lastLayoutSize.width) > 1.0 || fabs(h - _lastLayoutSize.height) > 1.0)) {
@@ -2366,6 +2413,14 @@ static void AttachTouchOverlayIfNeeded(void) {
 static NSString* WaitForGameFilesUI(void) {
     NSString* found = LocateGameDirectory();
     if (found) return found;
+    if (!BF3RunImportUI(DocumentsDirectory(), BF3MultiplayerDataDirectory())) return nil;
+    return LocateGameDirectory();
+}
+
+#if 0 // Legacy manual-only wait screen kept as reference; BF3RunImportUI handles both ISO & manual copy.
+static NSString* WaitForGameFilesUI_Legacy(void) {
+    NSString* found = LocateGameDirectory();
+    if (found) return found;
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return nil;
     SDL_Window* window = SDL_CreateWindow("Battlefield 3", 0, 0,
@@ -2436,14 +2491,22 @@ static NSString* WaitForGameFilesUI(void) {
     SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
     return found;
 }
+#endif
 
 static int BF3LauncherMain(int argc, char* argv[]) {
     (void)argc; (void)argv;
     SetupFileLogging();
     UIApplication.sharedApplication.idleTimerDisabled = YES;
 
+    if (!BF3RunOnboarding()) return 1;
+
     NSString* gameDir = WaitForGameFilesUI();
     if (!gameDir) return 1;
+    if (!BF3RunLaunchMenu(DocumentsDirectory())) return 1;
+    // Re-apply language in case the user changed it in the launch menu settings.
+    NSString* activeLang = BF3CurrentLanguageCode();
+    setenv("BF3_LANG", activeLang.UTF8String, 1);
+    bf3_set_language(activeLang.UTF8String);
 
     fprintf(stderr, "[ios] Launching BF3 from %s\n", gameDir.UTF8String);
 

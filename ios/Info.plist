@@ -21,6 +21,12 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Battlefield 3 utilise le réseau local pour découvrir et rejoindre des parties multijoueur P2P/LAN sur votre Wi-Fi.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_bf3recomp._udp</string>
+	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UILaunchScreen</key>

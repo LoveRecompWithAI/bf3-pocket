@@ -57,6 +57,56 @@ void bf3_debug_trigger_flash(const char* tag);
 void bf3_debug_trigger_capture(int frames);
 void bf3_set_target_fps(int fps);
 int  bf3_get_target_fps(void);
+// Console language emulation ("en", "fr", "de", "es", "it", "pl", "ru")
+void bf3_set_language(const char* langCode);
+
+// Offline multiplayer vs bots (runtime/mp/mp_api.h)
+typedef void (*bf3_mp_progress_fn)(double fraction, const char* stage, void* user);
+int  bf3_mp_find_archive(const char* dir, char* outPath, int outCap);
+int  bf3_mp_level_installed(const char* mpRoot, const char* levelKey);
+int  bf3_mp_install_level(const char* archivePath, const char* mpRoot, const char* levelKey,
+                          bf3_mp_progress_fn progress, void* user, volatile int* cancel,
+                          char* error, int errorCap);
+void bf3_mp_request_main_menu(void);
+int  bf3_mp_session_active(void);
+// Match score line for the HUD ("US 12 - RU 9  (75)"); returns 0 when there is nothing to show.
+int  bf3_mp_status(char* out, int cap);
+
+// Direct Xbox 360 ISO/GDF inspector & resumable extractor (runtime/mp/xiso_import.h)
+enum {
+    BF3_XISO_OK               = 0,
+    BF3_XISO_ERR_OPEN         = -1,
+    BF3_XISO_ERR_NOT_XISO     = -2,
+    BF3_XISO_ERR_WRONG_TITLE  = -3,
+    BF3_XISO_ERR_WRONG_REGION = -4,
+    BF3_XISO_ERR_CORRUPT      = -5,
+    BF3_XISO_ERR_UNKNOWN_DISC = -6,
+};
+typedef struct {
+    int      status;
+    int      discNumber;
+    uint32_t titleId;
+    uint32_t mediaId;
+    uint32_t regionMask;
+    int      isEuropean;
+    uint64_t totalExtractBytes;
+    int      fileCount;
+    char     error[256];
+} bf3_xiso_info;
+int bf3_xiso_inspect(const char* isoPath, bf3_xiso_info* out);
+int bf3_xiso_extract(const char* isoPath, int expectedDisc, const char* dstRoot,
+                     bf3_mp_progress_fn progress, void* user, volatile int* cancel,
+                     char* error, int errorCap);
+int bf3_xiso_delete_extracted(const char* gameRoot, const char* mpRoot);
+
+// Online P2P tunnel (runtime/online/p2p.h)
+int  bf3_p2p_probe_stun(int preferredPort, char* localOut, int localCap, char* publicOut, int publicCap);
+void bf3_p2p_add_peer_endpoints(const char* localEp, const char* publicEp);
+typedef void (*bf3_p2p_relay_send_fn)(const uint8_t* data, unsigned long len, void* user);
+void bf3_p2p_set_relay(bf3_p2p_relay_send_fn sendFn, void* user);
+void bf3_p2p_relay_on_recv(const uint8_t* data, unsigned long len);
+int  bf3_p2p_state(void);
+int  bf3_p2p_ping_ms(void);
 
 #ifdef __cplusplus
 }

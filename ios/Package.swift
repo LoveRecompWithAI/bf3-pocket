@@ -20,6 +20,7 @@ var linkerFlags: [LinkerSetting] = [
         "\(repoRoot)/build-ios/libppc_bi.a",
         "\(repoRoot)/build-ios/libppc_main.a",
         "\(repoRoot)/build-ios/third_party/ffmpeg-xenia/libffmpeg_xma.a",
+        "\(repoRoot)/build-ios/third_party/lua54/liblua54.a",
         "\(repoRoot)/build-ios/_deps/sdl3-build/libSDL3.a",
         "\(repoRoot)/build-ios/_deps/sdl3-build/libSDL_uclibc.a",
         "\(repoRoot)/refs/moltenvk/MoltenVK/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a",
