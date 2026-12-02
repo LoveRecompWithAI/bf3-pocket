@@ -144,6 +144,7 @@ extern "C" int bf3_get_graphics_preset()
 namespace vk::renderer::detail
 {
     void DestroyResolvePool();
+    void DiscardDeferredCbs();
     static std::atomic<bool> g_pendingLevelTransition{ false };
     // Frames the window keeps showing the last good picture after a mission purge,
     // while textures, virtual terrain and light tiles stream back in.
@@ -247,6 +248,7 @@ namespace vk::renderer::detail
             DrainAsyncPipelinesForLoad();
             vk::record::Drain();
             vkDeviceWaitIdle(g.device);
+            DiscardDeferredCbs();
             for (State::Slot& s : g.slots) s.inFlight = false;
             for (auto& [key, target] : g.targets) DestroyTarget(target);
             g.targets.clear();

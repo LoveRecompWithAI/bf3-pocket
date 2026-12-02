@@ -1,5 +1,6 @@
 // Events, semaphores, mutants, timers and the waits on them: the kernel
 // imports over objects.h's dispatcher.
+#include "import_trace.h"
 #include <ppc_recomp_shared.h>
 #include "../pacing_trace.h"
 #include "kernel.h"
@@ -95,7 +96,7 @@ namespace
 }
 
 PPC_FUNC(__imp__NtCreateEvent)
-{
+{ BF3_TRACE_IMPORT("NtCreateEvent");
     // (Handle*, ObjectAttributes, EventType, InitialState): type 0 is a
     // notification event (manual reset), 1 a synchronization event.
     auto event = std::make_shared<Event>();
@@ -107,7 +108,7 @@ PPC_FUNC(__imp__NtCreateEvent)
 }
 
 PPC_FUNC(__imp__NtSetEvent)
-{
+{ BF3_TRACE_IMPORT("NtSetEvent");
     Object* raw = LookupHandleFast(ctx.r3.u32);
     if (!raw || (raw->kind != Object::Kind::Event && raw->kind != Object::Kind::Timer))
     {
@@ -120,7 +121,7 @@ PPC_FUNC(__imp__NtSetEvent)
 }
 
 PPC_FUNC(__imp__NtClearEvent)
-{
+{ BF3_TRACE_IMPORT("NtClearEvent");
     Object* raw = LookupHandleFast(ctx.r3.u32);
     if (!raw || (raw->kind != Object::Kind::Event && raw->kind != Object::Kind::Timer))
     {
@@ -132,7 +133,7 @@ PPC_FUNC(__imp__NtClearEvent)
 }
 
 PPC_FUNC(__imp__NtCreateMutant)
-{
+{ BF3_TRACE_IMPORT("NtCreateMutant");
     // (Handle*, ObjectAttributes, InitialOwner)
     auto mutant = std::make_shared<Mutant>();
     if (ctx.r5.u32) { mutant->owner = CurrentThread(); mutant->depth = 1; }
@@ -142,7 +143,7 @@ PPC_FUNC(__imp__NtCreateMutant)
 }
 
 PPC_FUNC(__imp__NtReleaseMutant)
-{
+{ BF3_TRACE_IMPORT("NtReleaseMutant");
     // (Handle, PreviousCount*): the count is NT's signal state, one when free
     // and one less for every acquisition outstanding.
     auto mutant = LookupHandleAs<Mutant>(ctx.r3.u32);
@@ -153,7 +154,7 @@ PPC_FUNC(__imp__NtReleaseMutant)
 }
 
 PPC_FUNC(__imp__NtCreateTimer)
-{
+{ BF3_TRACE_IMPORT("NtCreateTimer");
     // (Handle*, ObjectAttributes, TimerType): 0 notification, 1 synchronization.
     auto timer = std::make_shared<Timer>();
     timer->manualReset = ctx.r5.u32 == 0;
@@ -165,7 +166,7 @@ PPC_FUNC(__imp__NtCreateTimer)
 namespace { std::atomic<uint32_t> g_timerRoutinesDropped{ 0 }; }
 
 PPC_FUNC(__imp__NtSetTimerEx)
-{
+{ BF3_TRACE_IMPORT("NtSetTimerEx");
     // (Handle, DueTime*, ApcRoutine, ApcMode, ApcContext, Resume, PeriodMs, 0)
     auto timer = LookupHandleAs<Timer>(ctx.r3.u32);
     if (!timer) { ctx.r3.u64 = X_STATUS_INVALID_HANDLE; return; }
@@ -180,7 +181,7 @@ PPC_FUNC(__imp__NtSetTimerEx)
 }
 
 PPC_FUNC(__imp__NtCancelTimer)
-{
+{ BF3_TRACE_IMPORT("NtCancelTimer");
     // (Handle, CurrentState*)
     auto timer = LookupHandleAs<Timer>(ctx.r3.u32);
     if (!timer) { ctx.r3.u64 = X_STATUS_INVALID_HANDLE; return; }
@@ -190,7 +191,7 @@ PPC_FUNC(__imp__NtCancelTimer)
 }
 
 PPC_FUNC(__imp__NtWaitForSingleObjectEx)
-{
+{ BF3_TRACE_IMPORT("NtWaitForSingleObjectEx");
     // (Handle, WaitMode, Alertable, Timeout*)
     if (ctx.r5.u32 && kernel::DeliverUserApcs(ctx)) { ctx.r3.u64 = X_STATUS_USER_APC; return; }
     Object* raw = LookupHandleFast(ctx.r3.u32);
@@ -236,7 +237,7 @@ PPC_FUNC(__imp__NtWaitForSingleObjectEx)
 }
 
 PPC_FUNC(__imp__NtSignalAndWaitForSingleObjectEx)
-{
+{ BF3_TRACE_IMPORT("NtSignalAndWaitForSingleObjectEx");
     // (SignalHandle, WaitHandle, Alertable, WaitMode, Timeout*)
     auto sigObj = LookupHandle(ctx.r3.u32);
     if (auto ev = std::dynamic_pointer_cast<Event>(sigObj)) ev->Set();
@@ -275,7 +276,7 @@ void kernel::ReportWaits()
 }
 
 PPC_FUNC(__imp__NtWaitForMultipleObjectsEx)
-{
+{ BF3_TRACE_IMPORT("NtWaitForMultipleObjectsEx");
     // (Count, Handles*, WaitType, WaitMode, Alertable, Timeout*). WaitType 0
     // waits for all of them, 1 for any. A loader thread waits here for "work
     // or shutdown", so this is an APC delivery point as the single wait is.
@@ -296,20 +297,20 @@ PPC_FUNC(__imp__NtWaitForMultipleObjectsEx)
 }
 
 PPC_FUNC(__imp__KeSetEvent)
-{
+{ BF3_TRACE_IMPORT("KeSetEvent");
     // (Event, Increment, Wait): returns the previous state.
     auto event = ObjectAtAs<Event>(ctx.r3.u32);
     ctx.r3.u64 = event && event->Set() ? 1 : 0;
 }
 
 PPC_FUNC(__imp__KeResetEvent)
-{
+{ BF3_TRACE_IMPORT("KeResetEvent");
     auto event = ObjectAtAs<Event>(ctx.r3.u32);
     ctx.r3.u64 = event && event->Reset() ? 1 : 0;
 }
 
 PPC_FUNC(__imp__KeWaitForSingleObject)
-{
+{ BF3_TRACE_IMPORT("KeWaitForSingleObject");
     // (Object, WaitReason, WaitMode, Alertable, Timeout*)
     if (ctx.r6.u32 && kernel::DeliverUserApcs(ctx)) { ctx.r3.u64 = X_STATUS_USER_APC; return; }
     WaitList list;
@@ -327,7 +328,7 @@ PPC_FUNC(__imp__KeWaitForSingleObject)
 // XAudio2's mixer hands its work to a thread of its own and waits here for
 // either "done" or "stop", so the wait type and the index returned both matter.
 PPC_FUNC(__imp__KeWaitForMultipleObjects)
-{
+{ BF3_TRACE_IMPORT("KeWaitForMultipleObjects");
     const uint32_t count = ctx.r3.u32;
     auto* objects = GuestPtr<be32>(ctx.r4.u32);
     if (ctx.r8.u32 && kernel::DeliverUserApcs(ctx)) { ctx.r3.u64 = X_STATUS_USER_APC; return; }
@@ -345,7 +346,7 @@ PPC_FUNC(__imp__KeWaitForMultipleObjects)
 }
 
 PPC_FUNC(__imp__KeInitializeSemaphore)
-{
+{ BF3_TRACE_IMPORT("KeInitializeSemaphore");
     // (Semaphore, Count, Limit), written into the header as the kernel does;
     // the wait list pointing at itself makes it a new object.
     const uint32_t address = ctx.r3.u32;
@@ -358,14 +359,14 @@ PPC_FUNC(__imp__KeInitializeSemaphore)
 }
 
 PPC_FUNC(__imp__KeReleaseSemaphore)
-{
+{ BF3_TRACE_IMPORT("KeReleaseSemaphore");
     // (Semaphore, Increment, Adjustment, Wait): returns the previous count.
     auto semaphore = ObjectAtAs<Semaphore>(ctx.r3.u32);
     ctx.r3.u64 = semaphore ? uint32_t(semaphore->Release(int32_t(ctx.r5.u32))) : 0u;
 }
 
 PPC_FUNC(__imp__NtClose)
-{
+{ BF3_TRACE_IMPORT("NtClose");
     ctx.r3.u64 = CloseHandle(ctx.r3.u32) ? X_STATUS_SUCCESS : X_STATUS_INVALID_HANDLE;
 }
 
@@ -390,7 +391,7 @@ namespace
 }
 
 PPC_FUNC(__imp__NtDuplicateObject)
-{
+{ BF3_TRACE_IMPORT("NtDuplicateObject");
     const uint32_t srcHandle = ctx.r3.u32;
     std::shared_ptr<Object> object;
     if (srcHandle == 0xFFFFFFFEu || srcHandle == 0xFFFFFFFFu)
@@ -408,7 +409,7 @@ PPC_FUNC(__imp__NtDuplicateObject)
 }
 
 PPC_FUNC(__imp__ObReferenceObjectByHandle)
-{
+{ BF3_TRACE_IMPORT("ObReferenceObjectByHandle");
     // (Handle, ObjectType, Object*): the object's dispatcher header, which the
     // Ke* calls take. The title references each thread it creates this way to
     // set its priority and start it.
@@ -425,6 +426,6 @@ PPC_FUNC(__imp__ObReferenceObjectByHandle)
     ctx.r3.u64 = header ? X_STATUS_SUCCESS : X_STATUS_INVALID_HANDLE;
 }
 
-PPC_FUNC(__imp__ObDereferenceObject) { ctx.r3.u64 = X_STATUS_SUCCESS; }
-PPC_FUNC(__imp__ObCreateSymbolicLink) { ctx.r3.u64 = X_STATUS_SUCCESS; }
-PPC_FUNC(__imp__ObDeleteSymbolicLink) { ctx.r3.u64 = X_STATUS_SUCCESS; }
+PPC_FUNC(__imp__ObDereferenceObject) { BF3_TRACE_IMPORT("ObDereferenceObject"); ctx.r3.u64 = X_STATUS_SUCCESS; }
+PPC_FUNC(__imp__ObCreateSymbolicLink) { BF3_TRACE_IMPORT("ObCreateSymbolicLink"); ctx.r3.u64 = X_STATUS_SUCCESS; }
+PPC_FUNC(__imp__ObDeleteSymbolicLink) { BF3_TRACE_IMPORT("ObDeleteSymbolicLink"); ctx.r3.u64 = X_STATUS_SUCCESS; }

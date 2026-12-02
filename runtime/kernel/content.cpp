@@ -12,6 +12,7 @@
 // The title never looks inside the container -- it only asks XAM to mount one
 // and then reads and writes files through the drive letter -- so a directory is
 // enough for it to save, load and delete.
+#include "import_trace.h"
 #include <ppc_recomp_shared.h>
 #include "title.h"
 #include "kernel.h"
@@ -101,7 +102,7 @@ const fs::path& kernel::SaveRoot()
 // Which storage devices exist. The title asks before it offers to save, and a
 // "no" here is the save-device prompt.
 PPC_FUNC(__imp__XamContentGetDeviceState)
-{
+{ BF3_TRACE_IMPORT("XamContentGetDeviceState");
     const uint32_t deviceId = ctx.r3.u32;
     const uint32_t overlapped = ctx.r4.u32;
     const uint32_t result = (deviceId == kSaveDeviceId) ? X_ERROR_SUCCESS
@@ -114,7 +115,7 @@ PPC_FUNC(__imp__XamContentGetDeviceState)
 // compares the free space with the size it is about to write and refuses to
 // save if it does not fit, so the numbers have to be real enough to pass.
 PPC_FUNC(__imp__XamContentGetDeviceData)
-{
+{ BF3_TRACE_IMPORT("XamContentGetDeviceData");
     const uint32_t deviceId = ctx.r3.u32;
     if (deviceId != kSaveDeviceId) { ctx.r3.u64 = X_ERROR_DEVICE_NOT_CONNECTED; return; }
 
@@ -213,13 +214,13 @@ uint32_t kernel::MountContentPackage(uint32_t rootName, uint32_t contentData, ui
 // says whether it may be created, and the caller is told which of the two
 // happened so it knows whether there is a save in there to read.
 PPC_FUNC(__imp__XamContentCreateEx)
-{
+{ BF3_TRACE_IMPORT("XamContentCreateEx");
     ctx.r3.u64 = kernel::MountContentPackage(
         ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u32, ctx.r8.u32, kernel::StackArgument(ctx, 8));
 }
 
 PPC_FUNC(__imp__XamContentClose)
-{
+{ BF3_TRACE_IMPORT("XamContentClose");
     const std::string drive = GuestString(ctx.r3.u32, 32);
     const uint32_t overlapped = ctx.r4.u32;
     if (!drive.empty()) UnmountDevice(drive);
@@ -228,7 +229,7 @@ PPC_FUNC(__imp__XamContentClose)
 }
 
 PPC_FUNC(__imp__XamContentDelete)
-{
+{ BF3_TRACE_IMPORT("XamContentDelete");
     const uint32_t contentData = ctx.r4.u32;
     const uint32_t overlapped = ctx.r5.u32;
     const std::string file = SafeName(GuestString(contentData + kContentFileName, kContentFileMax));

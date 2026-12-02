@@ -1,6 +1,7 @@
 // Vd* -- the kernel's video/GPU surface. These are the only calls between the
 // title's statically linked D3D9 and the hardware, so they are where the
 // command processor (gpu/) attaches.
+#include "import_trace.h"
 #include <ppc_recomp_shared.h>
 #include "kernel.h"
 #include "../guest.h"
@@ -47,51 +48,51 @@ namespace
 
 // VdInitializeRingBuffer(physicalBase, log2(sizeBytes) - 3)
 PPC_FUNC(__imp__VdInitializeRingBuffer)
-{
+{ BF3_TRACE_IMPORT("VdInitializeRingBuffer");
     gpu::SetRingBuffer(ctx.r3.u32, ctx.r4.u32);
     ctx.r3.u64 = 0;
 }
 
 PPC_FUNC(__imp__VdEnableRingBufferRPtrWriteBack)
-{
+{ BF3_TRACE_IMPORT("VdEnableRingBufferRPtrWriteBack");
     gpu::SetReadPointerWriteBack(ctx.r3.u32, ctx.r4.u32);
     ctx.r3.u64 = 0;
 }
 
 PPC_FUNC(__imp__VdSetGraphicsInterruptCallback)
-{
+{ BF3_TRACE_IMPORT("VdSetGraphicsInterruptCallback");
     gpu::SetInterruptCallback(ctx.r3.u32, ctx.r4.u32);
     ctx.r3.u64 = 0;
 }
 
 PPC_FUNC(__imp__VdInitializeEngines)
-{
+{ BF3_TRACE_IMPORT("VdInitializeEngines");
     ctx.r3.u64 = 1;
 }
 
-PPC_FUNC(__imp__VdShutdownEngines) { ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__VdShutdownEngines) { BF3_TRACE_IMPORT("VdShutdownEngines"); ctx.r3.u64 = 0; }
 
 PPC_FUNC(__imp__VdQueryVideoMode)
-{
+{ BF3_TRACE_IMPORT("VdQueryVideoMode");
     FillVideoMode(GuestPtr<X_VIDEO_MODE>(ctx.r3.u32));
     ctx.r3.u64 = 0;
 }
 
 // XGetVideoMode is XAM's view of the same structure.
 PPC_FUNC(__imp__XGetVideoMode)
-{
+{ BF3_TRACE_IMPORT("XGetVideoMode");
     FillVideoMode(GuestPtr<X_VIDEO_MODE>(ctx.r3.u32));
     ctx.r3.u64 = 0;
 }
 
 PPC_FUNC(__imp__VdQueryVideoFlags)
-{
+{ BF3_TRACE_IMPORT("VdQueryVideoFlags");
     // Widescreen | HiDef; the title only tests individual bits.
     ctx.r3.u64 = display::FourByThree() ? 0x00000002 : 0x00000003;
 }
 
 PPC_FUNC(__imp__VdGetCurrentDisplayInformation)
-{
+{ BF3_TRACE_IMPORT("VdGetCurrentDisplayInformation");
     // The first fields overlap XVIDEO_MODE; the rest is front-buffer geometry the
     // title does not read before a mode is set.
     if (auto* p = GuestPtr<be32>(ctx.r3.u32))
@@ -103,14 +104,14 @@ PPC_FUNC(__imp__VdGetCurrentDisplayInformation)
 }
 
 PPC_FUNC(__imp__VdGetCurrentDisplayGamma)
-{
+{ BF3_TRACE_IMPORT("VdGetCurrentDisplayGamma");
     if (auto* type = GuestPtr<be32>(ctx.r3.u32)) *type = 2;
     if (auto* gamma = GuestPtr<be32>(ctx.r4.u32)) *gamma = FloatBits(2.22222233f);
     ctx.r3.u64 = 0;
 }
 
 PPC_FUNC(__imp__VdSetDisplayMode)
-{
+{ BF3_TRACE_IMPORT("VdSetDisplayMode");
     ctx.r3.u64 = 0;
 }
 
@@ -126,7 +127,7 @@ PPC_FUNC(__imp__VdSetDisplayMode)
 // buffer's fetch constant to slot 0 first; not here, where the renderer would
 // take it for a texture binding.
 PPC_FUNC(__imp__VdSwap)
-{
+{ BF3_TRACE_IMPORT("VdSwap");
     constexpr uint32_t kReservedDwords = 64;
     constexpr uint32_t kSwapSignature  = 0x53574150;               // 'SWAP'
     constexpr uint32_t kXeSwapPacket   = 0xC0000000u | (3u << 16) | (0x64u << 8);
@@ -151,7 +152,7 @@ PPC_FUNC(__imp__VdSwap)
 }
 
 PPC_FUNC(__imp__VdGetSystemCommandBuffer)
-{
+{ BF3_TRACE_IMPORT("VdGetSystemCommandBuffer");
     // A scratch buffer the title may append to; it is never submitted.
     static uint32_t buffer = 0;
     if (!buffer) buffer = kernel::AllocatePhysical(64 * 1024, 0x1000);
@@ -160,15 +161,15 @@ PPC_FUNC(__imp__VdGetSystemCommandBuffer)
     ctx.r3.u64 = 0;
 }
 
-PPC_FUNC(__imp__VdSetSystemCommandBufferGpuIdentifierAddress) { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__VdCallGraphicsNotificationRoutines)           { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__VdIsHSIOTrainingSucceeded)                    { ctx.r3.u64 = 1; }
-PPC_FUNC(__imp__VdPersistDisplay)                             { ctx.r3.u64 = 1; }
-PPC_FUNC(__imp__VdEnableDisableClockGating)                   { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__VdRetrainEDRAM)                               { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__VdRetrainEDRAMWorker)                         { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__VdInitializeScalerCommandBuffer)              { ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__VdSetSystemCommandBufferGpuIdentifierAddress) { BF3_TRACE_IMPORT("VdSetSystemCommandBufferGpuIdentifierAddress"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__VdCallGraphicsNotificationRoutines)           { BF3_TRACE_IMPORT("VdCallGraphicsNotificationRoutines"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__VdIsHSIOTrainingSucceeded)                    { BF3_TRACE_IMPORT("VdIsHSIOTrainingSucceeded"); ctx.r3.u64 = 1; }
+PPC_FUNC(__imp__VdPersistDisplay)                             { BF3_TRACE_IMPORT("VdPersistDisplay"); ctx.r3.u64 = 1; }
+PPC_FUNC(__imp__VdEnableDisableClockGating)                   { BF3_TRACE_IMPORT("VdEnableDisableClockGating"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__VdRetrainEDRAM)                               { BF3_TRACE_IMPORT("VdRetrainEDRAM"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__VdRetrainEDRAMWorker)                         { BF3_TRACE_IMPORT("VdRetrainEDRAMWorker"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__VdInitializeScalerCommandBuffer)              { BF3_TRACE_IMPORT("VdInitializeScalerCommandBuffer"); ctx.r3.u64 = 0; }
 
 // This has to match the masking sequence the title also inlines, or the two
 // disagree.
-PPC_FUNC(__imp__MmGetPhysicalAddress) { ctx.r3.u64 = kernel::ToPhysical(ctx.r3.u32); }
+PPC_FUNC(__imp__MmGetPhysicalAddress) { BF3_TRACE_IMPORT("MmGetPhysicalAddress"); ctx.r3.u64 = kernel::ToPhysical(ctx.r3.u32); }

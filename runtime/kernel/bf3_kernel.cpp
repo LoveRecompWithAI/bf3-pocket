@@ -1,4 +1,5 @@
 // BF3-specific kernel surface: XEX module loader calls, pools, semaphores, printf family, misc.
+#include "import_trace.h"
 #include <ppc_recomp_shared.h>
 #include "kernel.h"
 #include "../platform.h"
@@ -141,7 +142,7 @@ namespace
 // ---- XEX modules -----------------------------------------------------------------
 // (name, handleOut)
 PPC_FUNC(__imp__XexGetModuleHandle)
-{
+{ BF3_TRACE_IMPORT("XexGetModuleHandle");
     bf3::LoadedModule* m = bf3::FindModule(Ansi(ctx.r3.u32));
     if (m && ctx.r4.u32) { *GuestPtr<be32>(ctx.r4.u32) = m->ldrEntryVa; ctx.r3.u64 = 0; return; }
     if (ctx.r4.u32) *GuestPtr<be32>(ctx.r4.u32) = 0;
@@ -150,7 +151,7 @@ PPC_FUNC(__imp__XexGetModuleHandle)
 
 // (name, flags, minVersion, handleOut)
 PPC_FUNC(__imp__XexLoadImage)
-{
+{ BF3_TRACE_IMPORT("XexLoadImage");
     const std::string name = Ansi(ctx.r3.u32);
     bf3::LoadedModule* m = bf3::FindModule(name);
     if (m)
@@ -168,7 +169,7 @@ PPC_FUNC(__imp__XexLoadImage)
 
 // (handle, ordinal, addressOut)
 PPC_FUNC(__imp__XexGetProcedureAddress)
-{
+{ BF3_TRACE_IMPORT("XexGetProcedureAddress");
     bf3::LoadedModule* m = bf3::FindModuleByHandle(ctx.r3.u32);
     uint32_t addr = 0;
     if (m && ctx.r4.u32 <= 0xFFFF) addr = bf3::ResolveExportOrdinal(*m, ctx.r4.u32);
@@ -179,7 +180,7 @@ PPC_FUNC(__imp__XexGetProcedureAddress)
 
 // (headerBase or ldr entry, key)
 PPC_FUNC(__imp__RtlImageXexHeaderField)
-{
+{ BF3_TRACE_IMPORT("RtlImageXexHeaderField");
     uint32_t hdr = ctx.r3.u32;
     if (hdr && std::memcmp(guest::Base() + hdr, "XEX2", 4) != 0)
         hdr = *GuestPtr<be32>(hdr + 0x58);   // LDR_DATA_TABLE_ENTRY.XexHeaderBase
@@ -187,14 +188,14 @@ PPC_FUNC(__imp__RtlImageXexHeaderField)
 }
 
 // ---- pools -----------------------------------------------------------------------
-PPC_FUNC(__imp__ExAllocatePool)            { ctx.r3.u64 = kernel::AllocateGuest(std::max<uint32_t>(ctx.r3.u32, 16), 16); }
-PPC_FUNC(__imp__ExAllocatePoolTypeWithTag) { ctx.r3.u64 = kernel::AllocateGuest(std::max<uint32_t>(ctx.r3.u32, 16), 16); }
-PPC_FUNC(__imp__ExFreePool)                { kernel::FreeGuest(ctx.r3.u32); }
+PPC_FUNC(__imp__ExAllocatePool)            { BF3_TRACE_IMPORT("ExAllocatePool"); ctx.r3.u64 = kernel::AllocateGuest(std::max<uint32_t>(ctx.r3.u32, 16), 16); }
+PPC_FUNC(__imp__ExAllocatePoolTypeWithTag) { BF3_TRACE_IMPORT("ExAllocatePoolTypeWithTag"); ctx.r3.u64 = kernel::AllocateGuest(std::max<uint32_t>(ctx.r3.u32, 16), 16); }
+PPC_FUNC(__imp__ExFreePool)                { BF3_TRACE_IMPORT("ExFreePool"); kernel::FreeGuest(ctx.r3.u32); }
 
 // ---- semaphores ------------------------------------------------------------------
 // (handleOut, objectAttributes, initialCount, maximumCount)
 PPC_FUNC(__imp__NtCreateSemaphore)
-{
+{ BF3_TRACE_IMPORT("NtCreateSemaphore");
     auto sem = std::make_shared<Semaphore>();
     sem->count = int32_t(ctx.r5.u32);
     sem->limit = int32_t(ctx.r6.u32);
@@ -205,7 +206,7 @@ PPC_FUNC(__imp__NtCreateSemaphore)
 
 // (handle, releaseCount, previousCountOut)
 PPC_FUNC(__imp__NtReleaseSemaphore)
-{
+{ BF3_TRACE_IMPORT("NtReleaseSemaphore");
     auto sem = LookupHandleAs<Semaphore>(ctx.r3.u32);
     if (!sem) { ctx.r3.u64 = X_STATUS_INVALID_HANDLE; return; }
     const int32_t prev = sem->Release(int32_t(ctx.r4.u32));
@@ -214,7 +215,7 @@ PPC_FUNC(__imp__NtReleaseSemaphore)
 }
 
 PPC_FUNC(__imp__NtYieldExecution)
-{
+{ BF3_TRACE_IMPORT("NtYieldExecution");
     bf3::HealServerTransition();
     using Clock = std::chrono::steady_clock;
     static thread_local int64_t t_lastNs = 0;
@@ -248,14 +249,14 @@ PPC_FUNC(__imp__NtYieldExecution)
     ctx.r3.u64 = 0;
 }
 
-PPC_FUNC(__imp__KeQueryBasePriorityThread) { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__KeSetCurrentProcessType)   { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__KeSetDisableBoostThread)   { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__ObReferenceObject)         { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__ObIsTitleObject)           { ctx.r3.u64 = 1; }
+PPC_FUNC(__imp__KeQueryBasePriorityThread) { BF3_TRACE_IMPORT("KeQueryBasePriorityThread"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__KeSetCurrentProcessType)   { BF3_TRACE_IMPORT("KeSetCurrentProcessType"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__KeSetDisableBoostThread)   { BF3_TRACE_IMPORT("KeSetDisableBoostThread"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__ObReferenceObject)         { BF3_TRACE_IMPORT("ObReferenceObject"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__ObIsTitleObject)           { BF3_TRACE_IMPORT("ObIsTitleObject"); ctx.r3.u64 = 1; }
 
 PPC_FUNC(__imp__KeBugCheck)
-{
+{ BF3_TRACE_IMPORT("KeBugCheck");
     LOGE("KeBugCheck(%08X) lr=%08X", ctx.r3.u32, uint32_t(ctx.lr));
 #ifndef _WIN32
     void* bt[48];
@@ -266,7 +267,7 @@ PPC_FUNC(__imp__KeBugCheck)
     for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));
 }
 PPC_FUNC(__imp__KeBugCheckEx)
-{
+{ BF3_TRACE_IMPORT("KeBugCheckEx");
     LOGE("KeBugCheckEx(%08X, %08X, %08X, %08X, %08X) lr=%08X", ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u32, uint32_t(ctx.lr));
     crash::RequestExit("KeBugCheckEx");
     for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));
@@ -274,7 +275,7 @@ PPC_FUNC(__imp__KeBugCheckEx)
 
 // ---- Rtl -------------------------------------------------------------------------
 PPC_FUNC(__imp__RtlCompareMemory)
-{
+{ BF3_TRACE_IMPORT("RtlCompareMemory");
     const uint8_t* a = GuestPtr<uint8_t>(ctx.r3.u32);
     const uint8_t* b = GuestPtr<uint8_t>(ctx.r4.u32);
     uint32_t n = 0;
@@ -283,14 +284,14 @@ PPC_FUNC(__imp__RtlCompareMemory)
 }
 
 PPC_FUNC(__imp__RtlUpcaseUnicodeChar)
-{
+{ BF3_TRACE_IMPORT("RtlUpcaseUnicodeChar");
     uint32_t c = ctx.r3.u32 & 0xFFFF;
     ctx.r3.u64 = (c >= 'a' && c <= 'z') ? c - 32 : c;
 }
 
 // (destUnicodeString, sourceAnsi)  -- UNICODE_STRING { u16 len, u16 max, u32 buf }
 PPC_FUNC(__imp__RtlInitUnicodeString)
-{
+{ BF3_TRACE_IMPORT("RtlInitUnicodeString");
     auto* dest = GuestPtr<be16>(ctx.r3.u32);
     if (!dest) return;
     uint32_t src = ctx.r4.u32;
@@ -303,7 +304,7 @@ PPC_FUNC(__imp__RtlInitUnicodeString)
 
 // (destAnsi, sourceUnicode, allocate)
 PPC_FUNC(__imp__RtlUnicodeStringToAnsiString)
-{
+{ BF3_TRACE_IMPORT("RtlUnicodeStringToAnsiString");
     const uint32_t src = ctx.r4.u32;
     const uint16_t bytes = *GuestPtr<be16>(src);
     const uint32_t buf = *GuestPtr<be32>(src + 4);
@@ -323,13 +324,13 @@ PPC_FUNC(__imp__RtlUnicodeStringToAnsiString)
 }
 
 PPC_FUNC(__imp__RtlFreeAnsiString)
-{
+{ BF3_TRACE_IMPORT("RtlFreeAnsiString");
     if (uint32_t p = *GuestPtr<be32>(ctx.r3.u32 + 4)) kernel::FreeGuest(p);
 }
 
 // (a, b, length, ignoreCase)  -- ANSI compare
 PPC_FUNC(__imp__RtlCompareStringN)
-{
+{ BF3_TRACE_IMPORT("RtlCompareStringN");
     const uint8_t* a = GuestPtr<uint8_t>(ctx.r3.u32);
     const uint8_t* b = GuestPtr<uint8_t>(ctx.r4.u32);
     int r = 0;
@@ -343,7 +344,7 @@ PPC_FUNC(__imp__RtlCompareStringN)
 }
 
 PPC_FUNC(__imp__RtlRaiseException)
-{
+{ BF3_TRACE_IMPORT("RtlRaiseException");
     const uint32_t rec = ctx.r3.u32;
     const uint32_t code = rec ? uint32_t(*GuestPtr<be32>(rec)) : 0;
     if (code == 0x406D1388u)
@@ -361,13 +362,13 @@ PPC_FUNC(__imp__RtlRaiseException)
     LOGE("RtlRaiseException(%08X, code=%08X) lr=%08X", rec, code, uint32_t(ctx.lr));
     ctx.r3.u64 = 0;
 }
-PPC_FUNC(__imp__RtlUnwind)            { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp____C_specific_handler) { ctx.r3.u64 = 1; /* ExceptionContinueSearch */ }
-PPC_FUNC(__imp__RtlCaptureContext)    { std::memset(GuestPtr<uint8_t>(ctx.r3.u32), 0, 0x2D0); }
+PPC_FUNC(__imp__RtlUnwind)            { BF3_TRACE_IMPORT("RtlUnwind"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp____C_specific_handler) { BF3_TRACE_IMPORT("__C_specific_handler"); ctx.r3.u64 = 1; /* ExceptionContinueSearch */ }
+PPC_FUNC(__imp__RtlCaptureContext)    { BF3_TRACE_IMPORT("RtlCaptureContext"); std::memset(GuestPtr<uint8_t>(ctx.r3.u32), 0, 0x2D0); }
 
 // (TIME_FIELDS*, LARGE_INTEGER*)
 PPC_FUNC(__imp__RtlTimeToTimeFields)
-{
+{ BF3_TRACE_IMPORT("RtlTimeToTimeFields");
     uint64_t t = *GuestPtr<be64>(ctx.r3.u32);
     uint64_t secs = t / 10000000ull - 11644473600ull;
     time_t tt = time_t(secs);
@@ -379,7 +380,7 @@ PPC_FUNC(__imp__RtlTimeToTimeFields)
     f[6] = uint16_t((t / 10000ull) % 1000); f[7] = uint16_t(tmv.tm_wday);
 }
 PPC_FUNC(__imp__RtlTimeFieldsToTime)
-{
+{ BF3_TRACE_IMPORT("RtlTimeFieldsToTime");
     const auto* f = GuestPtr<be16>(ctx.r3.u32);
     struct tm tmv{};
     tmv.tm_year = int(uint16_t(f[0])) - 1900; tmv.tm_mon = int(uint16_t(f[1])) - 1; tmv.tm_mday = int(uint16_t(f[2]));
@@ -391,21 +392,21 @@ PPC_FUNC(__imp__RtlTimeFieldsToTime)
 
 // ---- printf family ---------------------------------------------------------------
 PPC_FUNC(__imp__sprintf)
-{
+{ BF3_TRACE_IMPORT("sprintf");
     ArgReader a; a.ctx = &ctx; a.nextGpr = 2;
     const std::string s = FormatGuest(ctx.r4.u32, a, ctx);
     ctx.r3.u64 = WriteBounded(ctx.r3.u32, 0x7FFFFFFF, s);
 }
 // (buf, count, fmt, ...)
 PPC_FUNC(__imp___snprintf)
-{
+{ BF3_TRACE_IMPORT("_snprintf");
     ArgReader a; a.ctx = &ctx; a.nextGpr = 3;
     const std::string s = FormatGuest(ctx.r5.u32, a, ctx);
     ctx.r3.u64 = WriteBounded(ctx.r3.u32, ctx.r4.u32, s);
 }
 // (buf, count, fmt, va_list)
 PPC_FUNC(__imp___vsnprintf)
-{
+{ BF3_TRACE_IMPORT("_vsnprintf");
     ArgReader a; a.ctx = &ctx; a.vaList = ctx.r6.u32;
     const std::string s = FormatGuest(ctx.r5.u32, a, ctx);
     ctx.r3.u64 = WriteBounded(ctx.r3.u32, ctx.r4.u32, s);
@@ -413,13 +414,13 @@ PPC_FUNC(__imp___vsnprintf)
 
 // ---- memory/IO oddments ----------------------------------------------------------
 PPC_FUNC(__imp__MmMapIoSpace)
-{
+{ BF3_TRACE_IMPORT("MmMapIoSpace");
     const uint32_t phys = ctx.r4.u32;
     ctx.r3.u64 = (phys < 0x20000000u) ? (guest::kPhysicalBase + phys) : phys;
 }
-PPC_FUNC(__imp__XGetGameRegion)     { ctx.r3.u64 = 0x00FF; }
+PPC_FUNC(__imp__XGetGameRegion)     { BF3_TRACE_IMPORT("XGetGameRegion"); ctx.r3.u64 = kernel::GameRegion(); }
 PPC_FUNC(__imp__XamGetExecutionId)
-{
+{ BF3_TRACE_IMPORT("XamGetExecutionId");
     static uint32_t s_execIdVa = 0;
     if (!s_execIdVa)
     {
@@ -440,7 +441,7 @@ PPC_FUNC(__imp__XamGetExecutionId)
     ctx.r3.u64 = 0;
 }
 PPC_FUNC(__imp__XAudioGetSpeakerConfig)
-{
+{ BF3_TRACE_IMPORT("XAudioGetSpeakerConfig");
     if (auto* p = GuestPtr<be32>(ctx.r3.u32)) *p = 0x00000002u;   // XAUDIOSPEAKERCONFIG_ANALOG_STEREO
     ctx.r3.u64 = 0;
 }

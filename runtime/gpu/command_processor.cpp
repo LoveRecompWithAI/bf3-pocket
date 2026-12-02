@@ -535,7 +535,10 @@ namespace
             for (uint32_t idx = 0; idx < kWorkers; ++idx)
             {
                 threads.emplace_back([this, idx] {
-                    platform::HighThreadPriority();
+                    // The ring consumer (interactive) waits on these mid-frame: at a lower
+                    // class they were woken late, on efficiency cores, and the caller ended
+                    // up doing ~95% of the rows itself (MEMEXP-BATCH on iPhone).
+                    platform::InteractiveThreadPriority();
                     char name[16];
                     std::snprintf(name, sizeof name, "MemExpW%u", idx + 1u);
                     platform::SetThreadName(name);

@@ -425,6 +425,17 @@ void vk::renderer::Draw(const gpu::RegisterFile& r, const DrawCall& call)
 
     const gpu::SurfaceInfo surface{ r[gpu::RB_SURFACE_INFO] };
     const gpu::ColorInfo colour{ r[gpu::RB_COLOR_INFO] };
+#if !defined(__APPLE__)
+    // diagnostics: BF3_TRACE_FINAL_FRAME=<renderer frame> lists every draw into colour tile 0 / format 0
+    // (the final frame target) with its shader pair, for MW2_SKIP_SHADER bisection.
+    {
+        static const uint64_t s_traceFrame = diag::Number("BF3_TRACE_FINAL_FRAME");
+        if (s_traceFrame && g.frames == s_traceFrame && colour.BaseTile() == 0 && colour.Format() == 0)
+            LOGK("final-draw: vs %016llx ps %016llx prim %u count %u blend %08X mask %08X depth %08X",
+                 (unsigned long long)call.vertexHash, (unsigned long long)call.pixelHash, unsigned(call.primitive),
+                 unsigned(call.indexCount), r[gpu::RB_BLENDCONTROL0], r[gpu::RB_COLOR_MASK], r[gpu::RB_DEPTHCONTROL]);
+    }
+#endif
     const gpu::DepthInfo depthInfo{ r[gpu::RB_DEPTH_INFO] };
     const gpu::DepthControl depthState{ r[gpu::RB_DEPTHCONTROL] };
     const gpu::ViewportControl viewportControl{ r[gpu::PA_CL_VTE_CNTL] };

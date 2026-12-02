@@ -1,4 +1,5 @@
 #include <ppc_recomp_shared.h>
+#include "mp/mp_mode.h"
 #include "bf3_xex.h"
 #include "title.h"
 #include "guest_memory.h"
@@ -268,6 +269,11 @@ namespace bf3
 
             // Command line: Frostbite 2 reads ExLoadedCommandLine via GetCommandLineA
             std::string cmd = "\"Default.xex\" -super layout.toc";
+            if (const std::string mpArgs = mp::CommandLineExtra(); !mpArgs.empty())
+            {
+                cmd += ' ';
+                cmd += mpArgs;
+            }
             if (const char* extra = std::getenv("BF3_CMDLINE_EXTRA"); extra && *extra)
             {
                 cmd += ' ';

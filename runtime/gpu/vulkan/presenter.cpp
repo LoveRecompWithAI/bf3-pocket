@@ -2,6 +2,7 @@
 #include "../../platform.h"
 #ifdef __APPLE__
 #include <TargetConditionals.h>
+#include <time.h>
 #endif
 #include "../../diagnostics.h"
 #include "../../env.h"
@@ -55,6 +56,8 @@ uint64_t vk::PresentedFrames() { return 0; }
 #include <SDL3/SDL_vulkan.h>
 #include <vulkan/vulkan.h>
 #include "util.h"
+
+extern "C" int bf3_get_target_fps(void);
 
 namespace
 {
@@ -153,6 +156,39 @@ namespace
         uint64_t behindCount[4]{};           // 0, 1, 2, 3+ frames behind at each
         std::atomic<uint64_t> guestPeriodNs{ 0 };
         std::atomic<int64_t> guestPeriodAt{ 0 };
+
+        // Display pacing (MW2_DISPLAY_PACING, on by default): at a frame rate that is a
+        // whole number of the display's refreshes (30 on a 60 or 120 Hz panel), a frame
+        // finished early is held until one interval after the last one, so each stays
+        // on screen the same number of refreshes instead of 3, 4 or 5 of them by the
+        // luck of when the renderer finished it.
+        double displayNs = 0;                // one refresh of the panel itself
+        int64_t lastIssueNs = -1;            // when the last frame was handed to present
+        uint64_t lastIssuedId = 0;
+        uint64_t pacedFrames = 0, pacedWaitUs = 0, lateFrames = 0;
+        // How many refreshes each shown frame stayed on screen (1, 2, ... 6+), by
+        // present_wait: the smoothness the eye sees, which renderer timings do not tell.
+        uint64_t holds[7]{};
+        uint64_t holdsShown = 0;
+        // Frames shown a refresh more or less than the cadence asks: the presents sit
+        // on the edge of a refresh and jitter flips them. Past a few, the cadence moves
+        // half a refresh, to the middle (under waitLock).
+        uint32_t offCadence = 0;
+        uint64_t offSince = 0;
+        uint64_t phaseShifts = 0;
+        // VK_GOOGLE_display_timing (MoltenVK: presentAtTime): the cadence is asked of the
+        // compositor instead of slept for, so the window thread -- iOS's main thread,
+        // which also takes the touches -- never waits. The phase against the panel's
+        // refreshes comes from the last present the system reports as shown.
+        bool displayTiming = false;
+        PFN_vkGetPastPresentationTimingGOOGLE pastTiming = nullptr;
+        uint32_t timingId = 0;               // our present ids, 1 up
+        uint32_t anchorId = 0;               // the last present whose timing was read
+        int64_t anchorNs = 0;                // the time asked for the last paced present
+        int64_t slackMin = INT64_MAX;        // least time to spare over the last presents
+        uint32_t slackCount = 0;
+        uint64_t latencyTrims = 0;
+        uint32_t fixFromId = 0;              // first present made after the last phase fix
     };
 
     Presenter g;
@@ -347,6 +383,11 @@ namespace
                 g.presentWait = true;
             }
         }
+        if (vk::pipeline::DeviceHasExtension(g.physical, VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME))
+        {
+            extensions.push_back(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
+            g.displayTiming = true;
+        }
         void* device = nullptr;
         void* queue = nullptr;
         if (!vk::pipeline::CreateDevice(g.physical, g.queueFamily, extensions.data(),
@@ -359,6 +400,14 @@ namespace
             g.waitForPresent = reinterpret_cast<PFN_vkWaitForPresentKHR>(
                 vkGetDeviceProcAddr(g.device, "vkWaitForPresentKHR"));
             g.presentWait = g.waitForPresent != nullptr;
+        }
+        if (g.displayTiming)
+        {
+            g.pastTiming = reinterpret_cast<PFN_vkGetPastPresentationTimingGOOGLE>(
+                vkGetDeviceProcAddr(g.device, "vkGetPastPresentationTimingGOOGLE"));
+            g.displayTiming = g.pastTiming != nullptr;
+            LOGI("vulkan: display timing %s (frames held to the cadence by the compositor)",
+                 g.displayTiming ? "on" : "unavailable");
         }
         if (!g.presentWait)
             LOGW("vulkan: the device cannot say when a present reaches the screen"
@@ -482,6 +531,8 @@ namespace
         // The overlay's views of the old images are done with, as they are.
         vk::overlay::ForgetSwapchain(g.device);
         if (CreateSwapchain()) g.remakeSwapchain = false;
+        g.anchorId = 0;                      // past timings belong to the old swapchain
+        g.anchorNs = 0;
     }
 
     // Where the frame lands in a window of another shape: as large as fits
@@ -641,6 +692,7 @@ namespace
                              : double(mode->refresh_rate);
         }
         g.periodNs = 1e9 / (hz > 0 ? hz : 60.0);
+        g.displayNs = g.periodNs;
         if (!g.presentWait) return;
         if (hz >= 59.0 && hz <= 61.0)
         {
@@ -706,6 +758,39 @@ namespace
                 g.periodNs += (gap - g.periodNs) / 256.0;
             if (blanks > long(frames))
                 stutters::Displayed(id, uint32_t(blanks - long(frames)), gap / 1e6);
+            if (frames == 1 && g.displayNs > 0)
+            {
+                const long refreshes = std::lround(gap / g.displayNs);
+                g.holds[std::clamp<long>(refreshes, 0, 6)]++;
+                const int fps = bf3_get_target_fps();
+                if (fps > 0)
+                {
+                    const long want = std::lround(1e9 / double(fps) / g.displayNs);
+                    // Three within 60 frames: a lone late frame is not a phase problem.
+                    if (g.offCadence && g.holdsShown - g.offSince > 60) g.offCadence = 0;
+                    if (want >= 2 && std::labs(refreshes - want) == 1)
+                    {
+                        if (!g.offCadence) g.offSince = g.holdsShown;
+                        g.offCadence++;
+                    }
+                }
+                if ((++g.holdsShown % 900) == 0)
+                {
+                    LOGI("[diag] display: refreshes each frame stayed on screen (%.1f Hz panel), last 900:"
+                         " 1:%llu 2:%llu 3:%llu 4:%llu 5:%llu 6+:%llu | paced %llu (avg wait %.2f ms), late %llu,"
+                         " phase moves %llu, latency trims %llu",
+                         1e9 / g.displayNs,
+                         (unsigned long long)g.holds[1], (unsigned long long)g.holds[2],
+                         (unsigned long long)g.holds[3], (unsigned long long)g.holds[4],
+                         (unsigned long long)g.holds[5], (unsigned long long)g.holds[6],
+                         (unsigned long long)g.pacedFrames,
+                         g.pacedFrames ? double(g.pacedWaitUs) / 1000.0 / double(g.pacedFrames) : 0.0,
+                         (unsigned long long)g.lateFrames, (unsigned long long)g.phaseShifts,
+                         (unsigned long long)g.latencyTrims);
+                    for (uint64_t& h : g.holds) h = 0;
+                    g.pacedFrames = g.pacedWaitUs = g.lateFrames = 0;
+                }
+            }
         }
         g.lastShownNs = at;
         g.lastShownId = id;
@@ -878,10 +963,142 @@ namespace
                        target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
     }
 
+    // Holds a frame that finished early until one frame interval after the last
+    // present, on the display's refresh grid (see Presenter::displayNs). A frame
+    // that is late goes at once; the cadence then starts again from it.
+    void PaceToCadence()
+    {
+        static const bool on = env::Text("MW2_DISPLAY_PACING") ? env::Flag("MW2_DISPLAY_PACING") : true;
+        if (!on || g.displayTiming || g.displayNs <= 0 || g.lastIssueNs < 0) return;
+        const int fps = bf3_get_target_fps();
+        if (fps <= 0) return;
+        const double interval = 1e9 / double(fps);
+        const double refreshes = interval / g.displayNs;
+        // Only a whole number of refreshes, two or more, can be held evenly.
+        if (refreshes < 1.9 || std::fabs(refreshes - std::round(refreshes)) > 0.05) return;
+
+        // Presents a whole number of refreshes apart keep one phase against the
+        // panel's refreshes, so each lands the same number of refreshes after the
+        // last. (The time present_wait reports is the compositor's, not the panel's,
+        // on some systems: anchoring on it put frames a refresh early.)
+        int64_t target = g.lastIssueNs + int64_t(interval);
+        {
+            std::lock_guard lock(g.waitLock);
+            if (g.offCadence >= 3)
+            {
+                target += int64_t(0.5 * g.displayNs);
+                g.offCadence = 0;
+                g.phaseShifts++;
+            }
+        }
+        const int64_t now = Nanoseconds();
+        const int64_t wait = target - now;
+        if (wait <= 200'000) { if (wait < -int64_t(g.displayNs)) g.lateFrames++; return; }
+        // Never more than most of an interval: a clock gone wrong cannot stall the window.
+        if (wait > int64_t(interval * 0.6)) return;
+        if (wait > 1'500'000)
+            std::this_thread::sleep_for(std::chrono::nanoseconds(wait - 1'000'000));
+        while (Nanoseconds() < target) std::this_thread::yield();
+        g.pacedFrames++;
+        g.pacedWaitUs += uint64_t(wait / 1000);
+    }
+
+    // Host clock of presentAtTime (CACurrentMediaTime) on Apple, steady_clock elsewhere.
+    int64_t TimingNow()
+    {
+#ifdef __APPLE__
+        return int64_t(clock_gettime_nsec_np(CLOCK_UPTIME_RAW));
+#else
+        return Nanoseconds();
+#endif
+    }
+
+    // The time to ask the compositor to show the next present at, or 0 for at once:
+    // half a refresh ahead of the refresh one frame interval after the last shown one.
+    uint64_t DesiredPresentTime()
+    {
+        static const bool on = env::Text("MW2_DISPLAY_PACING") ? env::Flag("MW2_DISPLAY_PACING") : true;
+        if (!on || !g.displayTiming || g.displayNs <= 0) return 0;
+        const int fps = bf3_get_target_fps();
+        if (fps <= 0) return 0;
+        const double interval = 1e9 / double(fps);
+        const double V = g.displayNs;
+        const double refreshes = interval / V;
+        if (refreshes < 1.9 || std::fabs(refreshes - std::round(refreshes)) > 0.05) return 0;
+
+        // Where the system put the presents we timed: shown `err` after the time asked
+        // for. Aimed half a refresh early, a well-placed cadence reads about V/2; near 0
+        // or near V it sits on a refresh's edge, where jitter flips frames a refresh.
+        // Only a measure of the cadence when the frame was not late (err < 1.2 V).
+        VkPastPresentationTimingGOOGLE past[8];
+        uint32_t count = 8;
+        double phaseFix = 0.0;
+        const VkResult r = g.pastTiming(g.device, g.swapchain, &count, past);
+        if (r == VK_SUCCESS || r == VK_INCOMPLETE)
+            for (uint32_t i = 0; i < count; i++)
+            {
+                if (past[i].presentID <= g.anchorId || !past[i].actualPresentTime ||
+                    !past[i].desiredPresentTime)
+                    continue;
+                g.anchorId = past[i].presentID;
+                const double err = double(int64_t(past[i].actualPresentTime) -
+                                          int64_t(past[i].desiredPresentTime));
+                // Presents already queued when the last correction was made still
+                // carry the old phase: only those made after it say anything new.
+                if (past[i].presentID >= g.fixFromId &&
+                    err >= 0.0 && err < 1.2 * V && (err < 0.2 * V || err > 0.8 * V))
+                    phaseFix = std::clamp(err - 0.5 * V, -0.45 * V, 0.45 * V);
+            }
+
+        const int64_t now = TimingNow();
+        if (!g.anchorNs)
+        {
+            g.anchorNs = now;                           // the chain starts at this frame
+            return 0;
+        }
+        int64_t want = g.anchorNs + int64_t(interval);
+        if (phaseFix != 0.0)
+        {
+            want += int64_t(phaseFix);
+            g.phaseShifts++;
+            g.fixFromId = g.timingId + 1;              // the present being made now
+        }
+        // A frame later than its turn goes at once, and the cadence restarts from it.
+        if (want <= now + 1'000'000)
+        {
+            g.lateFrames++;
+            g.anchorNs = now;
+            g.slackMin = INT64_MAX;
+            g.slackCount = 0;
+            return 0;
+        }
+        // Frames ready well before their turn add latency for nothing: when every one
+        // of the last 60 had more than a refresh to spare, the cadence moves a refresh
+        // earlier (one frame shown a refresh shorter, once).
+        const int64_t slack = want - now;
+        g.slackMin = std::min(g.slackMin, slack);
+        if (++g.slackCount >= 60)
+        {
+            if (g.slackMin > int64_t(V) + 2'000'000)
+            {
+                want -= int64_t(V);
+                g.latencyTrims++;
+            }
+            g.slackMin = INT64_MAX;
+            g.slackCount = 0;
+        }
+        if (want - now > int64_t(interval + V)) want = now + int64_t(interval);  // clock gone wrong
+        g.anchorNs = want;
+        g.pacedFrames++;
+        g.pacedWaitUs += uint64_t((want - now) / 1000);
+        return uint64_t(want);
+    }
+
     void DrawOneFrame(bool idle)
     {
         if (g.remakeSwapchain) RemakeSwapchain();
         if (g.remakeSwapchain || !g.swapchain) { LetGo(); return; }
+        if (!idle) PaceToCadence();
 
         Frame& frame = g.frames[g.frameIndex];
         const auto tFence0 = std::chrono::steady_clock::now();
@@ -1066,6 +1283,17 @@ namespace
         id.swapchainCount = 1;
         id.pPresentIds = &shown.serial;
         if (g.presentWait && shown.serial) present.pNext = &id;
+        VkPresentTimeGOOGLE when{};
+        VkPresentTimesInfoGOOGLE times{ VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE };
+        if (g.displayTiming && shown.serial)
+        {
+            when.desiredPresentTime = DesiredPresentTime();
+            when.presentID = ++g.timingId;
+            times.swapchainCount = 1;
+            times.pTimes = &when;
+            times.pNext = present.pNext;
+            present.pNext = &times;
+        }
         // Out of date and suboptimal here mean the window changed under the
         // present: the swapchain is remade before the next frame. Only a lost
         // device is a failure.
@@ -1076,6 +1304,12 @@ namespace
         }();
         const uint64_t presentUs = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now() - tPres0).count());
+        if (shown.serial)
+        {
+            std::lock_guard lock(g.waitLock);
+            g.lastIssueNs = Nanoseconds();
+            g.lastIssuedId = shown.serial;
+        }
         bf3::ftrace::NotePresenterFrame(shown.serial, fenceWaitUs, acquireUs, submitUs, presentUs,
                                         int(acquired), int(presented), queueDepth);
         if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR)

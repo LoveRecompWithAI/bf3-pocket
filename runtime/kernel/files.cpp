@@ -6,7 +6,9 @@
 // mounted content package -- "save0:" and friends, put there by the content
 // layer in content.cpp -- so a path whose device names a mount resolves under
 // that mount instead, and may be created, written, truncated and deleted.
+#include "import_trace.h"
 #include <ppc_recomp_shared.h>
+#include "../mp/mp_mode.h"
 #include "kernel.h"
 #include "objects.h"
 #include "../guest.h"
@@ -218,6 +220,15 @@ namespace
         if (!step(component)) return false;
         out = current;
         return true;
+    }
+
+    // Offline multiplayer: Disc 1 files (MpChunks, Levels/MP_*) live in a separate extracted
+    // folder searched only for read-only disc paths the campaign root does not have.
+    bool ResolveDiscOverlay(const std::string& relative, fs::path& out)
+    {
+        if (relative.empty() || !mp::Active()) return false;
+        const fs::path& overlay = mp::Current().dataRoot;
+        return !overlay.empty() && ResolveInsensitive(overlay, relative, out, true);
     }
 
     // "game:\\zone\\common.ff"        -> device "game",   path "zone\\common.ff"
@@ -444,7 +455,7 @@ namespace
 
         auto warmRel = [&](const std::string& rel, size_t maxTouch) {
             fs::path p;
-            if (!ResolveInsensitive(root, rel, p, true)) return;
+            if (!ResolveInsensitive(root, rel, p, true) && !ResolveDiscOverlay(rel, p)) return;
             if (auto a = GetOrMapReadOnlyAsset(p, Lower(rel), false))
             {
                 const bool wasWarmed = a->prewarmed.load(std::memory_order_relaxed);
@@ -537,6 +548,7 @@ namespace
 
         fs::path resolved;
         bool existed = !relative.empty() && ResolveInsensitive(root, relative, resolved, !writable);
+        if (!existed && !writable) existed = ResolveDiscOverlay(relative, resolved);
         if (!writable && Lower(relative) == "data\\initfs_xenon")
         {
 #if !defined(__APPLE__)
@@ -562,7 +574,8 @@ namespace
                 const int ptLvl = std::clamp(bf3_get_gfx_particles(), 0, 2);
                 const int vdLvl = std::clamp(bf3_get_gfx_viewdistance(), 0, 2);
                 const int txLvl = std::clamp(bf3_get_gfx_textures(), 0, 2);
-                const int curPreset = shLvl | (ppLvl << 2) | (ptLvl << 4) | (vdLvl << 6) | (txLvl << 8);
+                const int curPreset = (shLvl | (ppLvl << 2) | (ptLvl << 4) | (vdLvl << 6) | (txLvl << 8)) ^
+                                      int(mp::ConfigHash() << 10);
                 const auto srcSize = fs::file_size(resolved, ec);
                 const auto srcMtime = fs::last_write_time(resolved, ec);
                 if (resolved != s_lastSrc || srcSize != s_lastSize || srcMtime != s_lastMtime ||
@@ -843,6 +856,8 @@ namespace
                                 applyPatch("GameAnimation.TemporalLoddingSixthDistance 10000",  "GameAnimation.TemporalLoddingSixthDistance 120");
                             }
 
+                            mp::PatchStartupSettings(applyPatch);
+
                             for (size_t i = 0; i < bodyLen; ++i)
                                 raw[556 + i] = uint8_t(uint8_t(body[i]) ^ key[i % 257]);
 
@@ -968,6 +983,8 @@ namespace
         handleOut = InsertHandle(f);
         const uint64_t openUs = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now() - openT0).count());
+        if (guestPath.find("Loc") != std::string::npos || guestPath.find("loc") != std::string::npos)
+            std::fprintf(stderr, "[loc] guest open: %s (mapped=%d)\n", guestPath.c_str(), f->mapped != nullptr);
         bf3::ftrace::NoteFileOpen(guestPath.c_str(), openUs, f->mapped != nullptr);
         if (TraceFiles())
             LOGK("open %s -> %s (%s)", guestPath.c_str(), resolved.string().c_str(),
@@ -1010,7 +1027,7 @@ void kernel::ReportMissingFiles()
 }
 
 PPC_FUNC(__imp__NtCreateFile)
-{
+{ BF3_TRACE_IMPORT("NtCreateFile");
     auto* handleOut = GuestPtr<be32>(ctx.r3.u32);
     std::string name = ReadObjectName(ctx.r5.u32);
     auto* iosb = GuestPtr<XIoStatusBlock>(ctx.r6.u32);
@@ -1024,7 +1041,7 @@ PPC_FUNC(__imp__NtCreateFile)
 }
 
 PPC_FUNC(__imp__NtOpenFile)
-{
+{ BF3_TRACE_IMPORT("NtOpenFile");
     auto* handleOut = GuestPtr<be32>(ctx.r3.u32);
     std::string name = ReadObjectName(ctx.r5.u32);
     auto* iosb = GuestPtr<XIoStatusBlock>(ctx.r6.u32);
@@ -1037,7 +1054,7 @@ PPC_FUNC(__imp__NtOpenFile)
 }
 
 PPC_FUNC(__imp__NtReadFile)
-{
+{ BF3_TRACE_IMPORT("NtReadFile");
     auto file = std::dynamic_pointer_cast<FileObject>(LookupHandle(ctx.r3.u32));
     auto* iosb = GuestPtr<XIoStatusBlock>(ctx.r7.u32);
     uint32_t buffer = ctx.r8.u32;
@@ -1131,7 +1148,7 @@ PPC_FUNC(__imp__NtReadFile)
 }
 
 PPC_FUNC(__imp__NtWriteFile)
-{
+{ BF3_TRACE_IMPORT("NtWriteFile");
     auto file = std::dynamic_pointer_cast<FileObject>(LookupHandle(ctx.r3.u32));
     auto* iosb = GuestPtr<XIoStatusBlock>(ctx.r7.u32);
     uint32_t buffer = ctx.r8.u32;
@@ -1165,7 +1182,7 @@ PPC_FUNC(__imp__NtWriteFile)
 }
 
 PPC_FUNC(__imp__NtQueryInformationFile)
-{
+{ BF3_TRACE_IMPORT("NtQueryInformationFile");
     auto file = std::dynamic_pointer_cast<FileObject>(LookupHandle(ctx.r3.u32));
     auto* iosb = GuestPtr<XIoStatusBlock>(ctx.r4.u32);
     uint32_t buffer = ctx.r5.u32;
@@ -1205,14 +1222,15 @@ PPC_FUNC(__imp__NtQueryInformationFile)
 }
 
 PPC_FUNC(__imp__NtQueryFullAttributesFile)
-{
+{ BF3_TRACE_IMPORT("NtQueryFullAttributesFile");
     std::string name = ReadObjectName(ctx.r3.u32);
     std::string device, relative;
     SplitDevice(name, device, relative);
     bool writable = false;
     const fs::path root = DeviceRoot(device, writable);
     fs::path resolved;
-    if (relative.empty() || !ResolveInsensitive(root, relative, resolved))
+    if (relative.empty() || (!ResolveInsensitive(root, relative, resolved) &&
+                             (writable || !ResolveDiscOverlay(relative, resolved))))
     {
         NoteMissing(name);
         ctx.r3.u64 = X_STATUS_OBJECT_NAME_NOT_FOUND;
@@ -1232,7 +1250,7 @@ PPC_FUNC(__imp__NtQueryFullAttributesFile)
 }
 
 PPC_FUNC(__imp__NtSetInformationFile)
-{
+{ BF3_TRACE_IMPORT("NtSetInformationFile");
     auto file = std::dynamic_pointer_cast<FileObject>(LookupHandle(ctx.r3.u32));
     auto* iosb = GuestPtr<XIoStatusBlock>(ctx.r4.u32);
     uint32_t buffer = ctx.r5.u32;
@@ -1269,7 +1287,7 @@ PPC_FUNC(__imp__NtSetInformationFile)
 }
 
 PPC_FUNC(__imp__NtFlushBuffersFile)
-{
+{ BF3_TRACE_IMPORT("NtFlushBuffersFile");
     if (auto file = std::dynamic_pointer_cast<FileObject>(LookupHandle(ctx.r3.u32)))
     {
         std::lock_guard g(file->lock);
@@ -1279,11 +1297,11 @@ PPC_FUNC(__imp__NtFlushBuffersFile)
 }
 
 PPC_FUNC(__imp__NtQueryVolumeInformationFile)
-{
+{ BF3_TRACE_IMPORT("NtQueryVolumeInformationFile");
     ctx.r3.u64 = X_STATUS_SUCCESS;
 }
 
-PPC_FUNC(__imp__NtReadFileScatter) { ctx.r3.u64 = X_STATUS_NOT_IMPLEMENTED; }
+PPC_FUNC(__imp__NtReadFileScatter) { BF3_TRACE_IMPORT("NtReadFileScatter"); ctx.r3.u64 = X_STATUS_NOT_IMPLEMENTED; }
 
 namespace
 {
@@ -1313,7 +1331,7 @@ namespace
 }
 
 PPC_FUNC(__imp__NtQueryDirectoryFile)
-{
+{ BF3_TRACE_IMPORT("NtQueryDirectoryFile");
     auto file = std::dynamic_pointer_cast<FileObject>(LookupHandle(ctx.r3.u32));
     const uint32_t eventHandle = ctx.r4.u32;
     auto* iosb = GuestPtr<XIoStatusBlock>(ctx.r7.u32);

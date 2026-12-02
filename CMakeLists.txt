@@ -37,7 +37,7 @@ endforeach()
 
 # ---- runtime ------------------------------------------------------------------
 file(GLOB RT CONFIGURE_DEPENDS runtime/*.cpp runtime/kernel/*.cpp runtime/gpu/*.cpp
-     runtime/apu/*.cpp runtime/gpu/vulkan/*.cpp runtime/online/service.cpp)
+     runtime/apu/*.cpp runtime/gpu/vulkan/*.cpp runtime/online/service.cpp runtime/online/local.cpp runtime/online/p2p.cpp runtime/mp/*.cpp)
 list(APPEND RT ${CMAKE_SOURCE_DIR}/runtime/stubs_generated.cpp)
 if(IOS)
     add_library(bf3 STATIC ${RT}
@@ -59,9 +59,13 @@ target_include_directories(bf3 PRIVATE ${CMAKE_SOURCE_DIR}/refs/moltenvk/MoltenV
 if(IOS)
     target_compile_definitions(bf3 PRIVATE MW2_DIAGNOSTICS=$<BOOL:${BF3_DIAGNOSTICS}>)
 else()
-    target_compile_definitions(bf3 PRIVATE MW2_DIAGNOSTICS=$<BOOL:${BF3_DIAGNOSTICS}> MW2_TRACE_INDIRECT=1)
+    target_compile_definitions(bf3 PRIVATE MW2_DIAGNOSTICS=$<BOOL:${BF3_DIAGNOSTICS}> MW2_TRACE_INDIRECT=1 BF3_IMPORT_TRACE=1)
 endif()
 target_link_libraries(bf3 PRIVATE ppc_launcher ppc_bi ppc_main pthread)
+
+# ---- embedded Lua 5.4 (fun-bots host, MP mode only) -------------------------------
+add_subdirectory(third_party/lua54)
+target_link_libraries(bf3 PRIVATE lua54)
 
 # ---- XMA decoder -----------------------------------------------------------------
 add_subdirectory(third_party/ffmpeg-xenia)

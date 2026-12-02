@@ -1,4 +1,5 @@
 // Nt*VirtualMemory / Mm* -- guest memory management over the heaps in kernel.cpp.
+#include "import_trace.h"
 #include <ppc_recomp_shared.h>
 #include "kernel.h"
 #include <algorithm>
@@ -41,7 +42,7 @@ namespace
 }
 
 PPC_FUNC(__imp__NtAllocateVirtualMemory)
-{
+{ BF3_TRACE_IMPORT("NtAllocateVirtualMemory");
     auto* basePtr = GuestPtr<be32>(ctx.r3.u32);
     auto* sizePtr = GuestPtr<be32>(ctx.r4.u32);
     uint32_t type = ctx.r5.u32;
@@ -85,7 +86,7 @@ PPC_FUNC(__imp__NtAllocateVirtualMemory)
 }
 
 PPC_FUNC(__imp__NtFreeVirtualMemory)
-{
+{ BF3_TRACE_IMPORT("NtFreeVirtualMemory");
     // (BaseAddress*, RegionSize*, FreeType, DebugMemory). A decommit keeps the
     // reservation, which here is the allocation itself.
     auto* basePtr = GuestPtr<be32>(ctx.r3.u32);
@@ -98,7 +99,7 @@ PPC_FUNC(__imp__NtFreeVirtualMemory)
 }
 
 PPC_FUNC(__imp__NtQueryVirtualMemory)
-{
+{ BF3_TRACE_IMPORT("NtQueryVirtualMemory");
     // X_MEMORY_BASIC_INFORMATION; report the whole heap as committed and RW.
     auto* info = GuestPtr<be32>(ctx.r4.u32);
     if (info)
@@ -115,7 +116,7 @@ PPC_FUNC(__imp__NtQueryVirtualMemory)
 }
 
 PPC_FUNC(__imp__MmAllocatePhysicalMemoryEx)
-{
+{ BF3_TRACE_IMPORT("MmAllocatePhysicalMemoryEx");
     uint32_t size      = ctx.r4.u32;
     uint32_t minAddr   = ctx.r6.u32;
     uint32_t maxAddr   = ctx.r7.u32;
@@ -157,7 +158,7 @@ PPC_FUNC(__imp__MmAllocatePhysicalMemoryEx)
 }
 
 PPC_FUNC(__imp__MmFreePhysicalMemory)
-{
+{ BF3_TRACE_IMPORT("MmFreePhysicalMemory");
     // (Type, BaseAddress)
     const auto t0 = std::chrono::steady_clock::now();
     const uint32_t va = ctx.r4.u32;
@@ -175,11 +176,11 @@ PPC_FUNC(__imp__MmFreePhysicalMemory)
 }
 
 // MmGetPhysicalAddress is in video.cpp, next to the Vd* calls that consume it.
-PPC_FUNC(__imp__MmQueryAddressProtect) { ctx.r3.u64 = 0x04; }
-PPC_FUNC(__imp__MmSetAddressProtect)   { ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__MmQueryAddressProtect) { BF3_TRACE_IMPORT("MmQueryAddressProtect"); ctx.r3.u64 = 0x04; }
+PPC_FUNC(__imp__MmSetAddressProtect)   { BF3_TRACE_IMPORT("MmSetAddressProtect"); ctx.r3.u64 = 0; }
 
 PPC_FUNC(__imp__MmQueryStatistics)
-{
+{ BF3_TRACE_IMPORT("MmQueryStatistics");
     auto* s = GuestPtr<be32>(ctx.r3.u32);
     if (s)
     {

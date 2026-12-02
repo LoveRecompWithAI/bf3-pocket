@@ -1,5 +1,6 @@
 // Guest threads. Each gets a host thread, its own guest stack, its own KPCR
 // block for r13, and its own PPCContext.
+#include "import_trace.h"
 #include <ppc_recomp_shared.h>
 #include "kernel.h"
 #include "objects.h"
@@ -210,7 +211,7 @@ void kernel::ConfigureGuestThreadNameAndPriority(int32_t targetTid, const std::s
 }
 
 PPC_FUNC(__imp__ExCreateThread)
-{
+{ BF3_TRACE_IMPORT("ExCreateThread");
     auto* handleOut  = GuestPtr<be32>(ctx.r3.u32);
     uint32_t stackSize = ctx.r4.u32 ? ctx.r4.u32 : kDefaultStackSize;
     auto* threadIdOut = GuestPtr<be32>(ctx.r5.u32);
@@ -269,7 +270,7 @@ PPC_FUNC(__imp__ExCreateThread)
 }
 
 PPC_FUNC(__imp__NtResumeThread)
-{
+{ BF3_TRACE_IMPORT("NtResumeThread");
     auto t = LookupHandleAs<GuestThread>(ctx.r3.u32);
     if (auto* previous = GuestPtr<be32>(ctx.r4.u32)) *previous = 1;
     if (t) t->resumeGate.Set();
@@ -279,7 +280,7 @@ PPC_FUNC(__imp__NtResumeThread)
 // Takes the thread object (its KTHREAD) rather than a handle. XAudio2 creates
 // its mixing thread suspended and starts it this way.
 PPC_FUNC(__imp__KeResumeThread)
-{
+{ BF3_TRACE_IMPORT("KeResumeThread");
     auto t = ObjectAtAs<GuestThread>(ctx.r3.u32);
     if (t) t->resumeGate.Set();
     else LOGW("KeResumeThread: %08X is not a guest thread", ctx.r3.u32);
@@ -287,7 +288,7 @@ PPC_FUNC(__imp__KeResumeThread)
 }
 
 PPC_FUNC(__imp__NtSuspendThread)
-{
+{ BF3_TRACE_IMPORT("NtSuspendThread");
     // Suspending a running host thread safely is not possible here; report
     // success so the title's bookkeeping stays consistent.
     if (auto* previous = GuestPtr<be32>(ctx.r4.u32)) *previous = 0;
@@ -295,7 +296,7 @@ PPC_FUNC(__imp__NtSuspendThread)
 }
 
 PPC_FUNC(__imp__ExTerminateThread)
-{
+{ BF3_TRACE_IMPORT("ExTerminateThread");
     const uint32_t code = ctx.r3.u32;
     LOGK("ExTerminateThread(%u)", code);
     throw ThreadExitSignal{ code };
@@ -308,7 +309,7 @@ PPC_FUNC(__imp__ExTerminateThread)
 // on processors 1 and 2, so with every thread reporting 0 they are refused for
 // ever and the first frame of a level never finishes.
 PPC_FUNC(__imp__KeSetAffinityThread)
-{
+{ BF3_TRACE_IMPORT("KeSetAffinityThread");
     constexpr uint32_t kProcessorOffset = 268;   // KPCR.CurrentProcessorNumber
     const uint32_t affinity = ctx.r4.u32;
     auto t = ObjectAtAs<GuestThread>(ctx.r3.u32);
@@ -321,11 +322,11 @@ PPC_FUNC(__imp__KeSetAffinityThread)
         LOGW("KeSetAffinityThread: %08X is not a guest thread", ctx.r3.u32);
     ctx.r3.u64 = affinity;
 }
-PPC_FUNC(__imp__KeSetBasePriorityThread)  { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__ExRegisterTitleTerminateNotification) { ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__KeSetBasePriorityThread)  { BF3_TRACE_IMPORT("KeSetBasePriorityThread"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__ExRegisterTitleTerminateNotification) { BF3_TRACE_IMPORT("ExRegisterTitleTerminateNotification"); ctx.r3.u64 = 0; }
 
 PPC_FUNC(__imp__ObLookupThreadByThreadId)
-{
+{ BF3_TRACE_IMPORT("ObLookupThreadByThreadId");
     const uint32_t tid = ctx.r3.u32;
     auto* out = GuestPtr<be32>(ctx.r4.u32);
     std::shared_ptr<GuestThread> t;
@@ -351,7 +352,7 @@ PPC_FUNC(__imp__ObLookupThreadByThreadId)
 }
 
 PPC_FUNC(__imp__ObOpenObjectByPointer)
-{
+{ BF3_TRACE_IMPORT("ObOpenObjectByPointer");
     auto obj = ObjectAt(ctx.r3.u32);
     auto* out = GuestPtr<be32>(ctx.r6.u32);
     if (obj)

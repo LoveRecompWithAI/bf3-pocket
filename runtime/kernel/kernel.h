@@ -14,6 +14,10 @@ namespace kernel
 
     void Initialise(const std::filesystem::path& gameRoot);
     const std::filesystem::path& GameRoot();
+    // Emulated Xbox 360 dashboard language (XC_LANGUAGE_*: 1=en, 3=de, 4=fr, 5=es, 6=it, 11=pl, 12=ru)
+    // and console game region (0x02FF = PAL Europe by default).
+    uint32_t LanguageId();
+    uint32_t GameRegion();
 
     uint32_t AllocateGuest(uint32_t size, uint32_t alignment = 16);
     uint32_t AllocatePhysical(uint32_t size, uint32_t alignment = 4096);
@@ -30,6 +34,12 @@ namespace kernel
     // thread that runs guest code (the audio worker).
     uint32_t NewThreadId();
     uint32_t CurrentThreadId();
+    // This host thread's guest TLS slot (KeTlsGetValue/KeTlsSetValue), for host code that runs
+    // engine functions needing another thread's context. Poke returns the previous value.
+    uint32_t TlsPeek(uint32_t index);
+    uint32_t TlsPoke(uint32_t index, uint32_t value);
+    // [start, high water) of each guest heap (low virtual, high virtual, physical); returns the count.
+    int UsedGuestRanges(uint32_t (*out)[2], int max);
     void ConfigureGuestThreadNameAndPriority(int32_t targetTid, const std::string& name);
 
     // The kernel publishes a small block of clock values the title reads directly

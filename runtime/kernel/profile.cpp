@@ -15,6 +15,7 @@
 // interprets them -- a setting is an id, a source and its bytes -- so whatever
 // the title chooses to put in its blobs survives without this having to know
 // what any of it means.
+#include "import_trace.h"
 #include <ppc_recomp_shared.h>
 #include "kernel.h"
 #include "objects.h"
@@ -152,7 +153,7 @@ namespace
 //  buffer, overlapped). Callers size the buffer with a first call that passes
 // none, then read into it.
 PPC_FUNC(__imp__XamUserReadProfileSettings)
-{
+{ BF3_TRACE_IMPORT("XamUserReadProfileSettings");
     constexpr uint32_t X_ERROR_INSUFFICIENT_BUFFER = 122;
 
     const uint32_t userIndex    = ctx.r4.u32;
@@ -232,7 +233,7 @@ PPC_FUNC(__imp__XamUserReadProfileSettings)
 
 // (titleId, userIndex, settingCount, settings, overlapped)
 PPC_FUNC(__imp__XamUserWriteProfileSettings)
-{
+{ BF3_TRACE_IMPORT("XamUserWriteProfileSettings");
     const uint32_t settingCount = ctx.r5.u32;
     const uint32_t settings     = ctx.r6.u32;
     const uint32_t overlapped   = ctx.r7.u32;

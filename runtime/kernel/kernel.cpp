@@ -238,6 +238,15 @@ void kernel::UpdateTimeStampBundle()
 
 uint32_t kernel::PhysicalHighWater() { return g_phys.HighWater(); }
 
+int kernel::UsedGuestRanges(uint32_t (*out)[2], int max)
+{
+    const Heap* heaps[3] = { &g_lowHeap, &g_highHeap, &g_phys };
+    int n = 0;
+    for (const Heap* h : heaps)
+        if (n < max && h->HighWater() > h->baseAddr) { out[n][0] = h->baseAddr; out[n][1] = h->HighWater(); ++n; }
+    return n;
+}
+
 uint32_t kernel::ToPhysical(uint32_t va)
 {
     return (va & 0x1FFFFFFFu) + ((((va >> 20) + 0x200u) & 0x1000u));

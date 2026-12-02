@@ -5,6 +5,7 @@
 // (-1 when free), the recursion count and the owning KTHREAD -- and taken with
 // an atomic on the lock count, as Xenia does. Only a thread that finds it held
 // sleeps, on the header as a synchronization event.
+#include "import_trace.h"
 #include <ppc_recomp_shared.h>
 #include "kernel.h"
 #include "objects.h"
@@ -113,12 +114,12 @@ namespace
 }
 
 PPC_FUNC(__imp__RtlInitializeCriticalSection)
-{
+{ BF3_TRACE_IMPORT("RtlInitializeCriticalSection");
     Initialise(ctx.r3.u32, 0);
 }
 
 PPC_FUNC(__imp__RtlInitializeCriticalSectionAndSpinCount)
-{
+{ BF3_TRACE_IMPORT("RtlInitializeCriticalSectionAndSpinCount");
     Initialise(ctx.r3.u32, ctx.r4.u32);
     ctx.r3.u64 = X_STATUS_SUCCESS;
 }
@@ -136,7 +137,7 @@ namespace
 }
 
 PPC_FUNC(__imp__RtlEnterCriticalSection)
-{
+{ BF3_TRACE_IMPORT("RtlEnterCriticalSection");
     const uint32_t cs = ctx.r3.u32, me = CurrentKThread(ctx);
     if (TakeIfOwned(cs, me)) return;
     // Brief user-space spin even when guest spinCount == 0 avoids thousands of
@@ -164,7 +165,7 @@ PPC_FUNC(__imp__RtlEnterCriticalSection)
 }
 
 PPC_FUNC(__imp__RtlLeaveCriticalSection)
-{
+{ BF3_TRACE_IMPORT("RtlLeaveCriticalSection");
     const uint32_t cs = ctx.r3.u32;
     const uint32_t depth = __builtin_bswap32(Word(cs + kRecursionCount).load(std::memory_order_relaxed)) - 1;
     Word(cs + kRecursionCount).store(__builtin_bswap32(depth), std::memory_order_relaxed);
@@ -176,14 +177,14 @@ PPC_FUNC(__imp__RtlLeaveCriticalSection)
 }
 
 PPC_FUNC(__imp__RtlTryEnterCriticalSection)
-{
+{ BF3_TRACE_IMPORT("RtlTryEnterCriticalSection");
     const uint32_t cs = ctx.r3.u32, me = CurrentKThread(ctx);
     if (CompareExchange(cs + kLockCount, uint32_t(-1), 0)) { Own(cs, me); ctx.r3.u64 = 1; return; }
     ctx.r3.u64 = TakeIfOwned(cs, me) ? 1 : 0;
 }
 
 PPC_FUNC(__imp__KeTlsAlloc)
-{
+{ BF3_TRACE_IMPORT("KeTlsAlloc");
     std::lock_guard g(g_tlsLock);
     for (size_t i = 1; i < g_tlsUsed.size(); i++)
     {
@@ -204,7 +205,7 @@ PPC_FUNC(__imp__KeTlsAlloc)
 }
 
 PPC_FUNC(__imp__KeTlsFree)
-{
+{ BF3_TRACE_IMPORT("KeTlsFree");
     std::lock_guard g(g_tlsLock);
     const uint32_t i = ctx.r3.u32;
     if (i >= 1 && i < g_tlsUsed.size())
@@ -218,8 +219,26 @@ PPC_FUNC(__imp__KeTlsFree)
     ctx.r3.u64 = 1;
 }
 
-PPC_FUNC(__imp__KeTlsGetValue)
+// Host-side access to this thread's guest TLS slot (offline multiplayer runs server-realm engine
+// code from the main loop and must present the server's per-thread context).
+uint32_t kernel::TlsPeek(uint32_t i)
 {
+    if (i == 0 || i >= kMaxTlsSlots || i >= t_tlsValues.size()) return 0;
+    if (t_tlsValues[i].gen != g_tlsGeneration[i].load(std::memory_order_acquire)) return 0;
+    return uint32_t(t_tlsValues[i].value);
+}
+
+uint32_t kernel::TlsPoke(uint32_t i, uint32_t value)
+{
+    if (i == 0 || i >= kMaxTlsSlots) return 0;
+    const uint32_t old = TlsPeek(i);
+    if (i >= t_tlsValues.size()) t_tlsValues.resize(i + 1);
+    t_tlsValues[i] = { value, g_tlsGeneration[i].load(std::memory_order_acquire) };
+    return old;
+}
+
+PPC_FUNC(__imp__KeTlsGetValue)
+{ BF3_TRACE_IMPORT("KeTlsGetValue");
     const uint32_t i = ctx.r3.u32;
     if (i == 0 || i >= kMaxTlsSlots || i >= t_tlsValues.size())
     {
@@ -237,7 +256,7 @@ PPC_FUNC(__imp__KeTlsGetValue)
 }
 
 PPC_FUNC(__imp__KeTlsSetValue)
-{
+{ BF3_TRACE_IMPORT("KeTlsSetValue");
     const uint32_t i = ctx.r3.u32;
     if (i == 0 || i >= kMaxTlsSlots)
     {
@@ -253,10 +272,10 @@ PPC_FUNC(__imp__KeTlsSetValue)
 
 // Critical regions and IRQL mean nothing under a host scheduler. A spinlock
 // is a word in guest memory holding its owner's r13, as Xenia keeps it.
-PPC_FUNC(__imp__KeEnterCriticalRegion) { }
-PPC_FUNC(__imp__KeLeaveCriticalRegion) { }
-PPC_FUNC(__imp__KeRaiseIrqlToDpcLevel) { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__KfLowerIrql)           { }
+PPC_FUNC(__imp__KeEnterCriticalRegion) { BF3_TRACE_IMPORT("KeEnterCriticalRegion"); }
+PPC_FUNC(__imp__KeLeaveCriticalRegion) { BF3_TRACE_IMPORT("KeLeaveCriticalRegion"); }
+PPC_FUNC(__imp__KeRaiseIrqlToDpcLevel) { BF3_TRACE_IMPORT("KeRaiseIrqlToDpcLevel"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__KfLowerIrql)           { BF3_TRACE_IMPORT("KfLowerIrql"); }
 
 namespace
 {
@@ -274,15 +293,15 @@ namespace
 }
 
 PPC_FUNC(__imp__KfAcquireSpinLock)
-{
+{ BF3_TRACE_IMPORT("KfAcquireSpinLock");
     AcquireSpinLock(ctx.r3.u32, ctx.r13.u32);
     ctx.r3.u64 = 0;   // the previous IRQL
 }
 
-PPC_FUNC(__imp__KfReleaseSpinLock)              { Word(ctx.r3.u32).store(0); }
-PPC_FUNC(__imp__KeAcquireSpinLockAtRaisedIrql)  { AcquireSpinLock(ctx.r3.u32, ctx.r13.u32); }
-PPC_FUNC(__imp__KeReleaseSpinLockFromRaisedIrql){ Word(ctx.r3.u32).store(0); }
+PPC_FUNC(__imp__KfReleaseSpinLock)              { BF3_TRACE_IMPORT("KfReleaseSpinLock"); Word(ctx.r3.u32).store(0); }
+PPC_FUNC(__imp__KeAcquireSpinLockAtRaisedIrql)  { BF3_TRACE_IMPORT("KeAcquireSpinLockAtRaisedIrql"); AcquireSpinLock(ctx.r3.u32, ctx.r13.u32); }
+PPC_FUNC(__imp__KeReleaseSpinLockFromRaisedIrql){ BF3_TRACE_IMPORT("KeReleaseSpinLockFromRaisedIrql"); Word(ctx.r3.u32).store(0); }
 PPC_FUNC(__imp__KeTryToAcquireSpinLockAtRaisedIrql)
-{
+{ BF3_TRACE_IMPORT("KeTryToAcquireSpinLockAtRaisedIrql");
     ctx.r3.u64 = CompareExchange(ctx.r3.u32, 0, ctx.r13.u32) ? 1 : 0;
 }

@@ -82,6 +82,25 @@ namespace vk::renderer::detail
     static uint8_t* s_cpuReadbackMapped = nullptr;
     static constexpr VkDeviceSize kCpuReadbackCapacity = 32u * 1024u * 1024u;
 
+    // Deferred terrain-tile compressions (DeferPendingResolvedRgba8) run on the ring
+    // thread when their readback completes. Several completing together cost an iPhone
+    // frame 7 ms and more (RESOLVE-READBACK-WAIT): past a per-frame budget the rest wait,
+    // in order, with their pixels copied out of the readback buffer, for the next calls.
+    struct PendingDeferredCb
+    {
+        void (*callback)(const uint8_t*, uint32_t, uint32_t, bool, void*) = nullptr;
+        void* ctx = nullptr;
+        std::vector<uint8_t> pixels;
+        uint32_t width = 0, height = 0;
+        bool swapRB = false;
+    };
+    static std::deque<PendingDeferredCb> s_pendingDeferredCbs;
+    static constexpr double kDeferredCbBudgetMs = 3.0;    // per frame
+    static constexpr size_t kDeferredCbMaxBacklog = 48;   // beyond it, run regardless
+    static uint64_t s_deferredCbFrame = UINT64_MAX;
+    static double s_deferredCbSpentMs = 0.0;
+    static uint64_t s_deferredCbQueuedTotal = 0;
+
     struct ActiveResolveSurface
     {
         uint32_t bytes = 0;
@@ -2225,8 +2244,52 @@ namespace vk::renderer::detail
         }
     }
 
+    double DeferredCbSpentThisFrame()
+    {
+        if (s_deferredCbFrame != g.frames) { s_deferredCbFrame = g.frames; s_deferredCbSpentMs = 0.0; }
+        return s_deferredCbSpentMs;
+    }
+
+    void RunDeferredCb(void (*callback)(const uint8_t*, uint32_t, uint32_t, bool, void*),
+                       const uint8_t* pixels, uint32_t w, uint32_t h, bool swapRB, void* ctx, uint32_t addr)
+    {
+        const auto tCb0 = std::chrono::steady_clock::now();
+        callback(pixels, w, h, swapRB, ctx);
+        const double cbMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - tCb0).count();
+        DeferredCbSpentThisFrame();
+        s_deferredCbSpentMs += cbMs;
+        if (cbMs > 3.0)
+            LOGW("[diag] DEFERRED-CB %.2fms addr=%08X %ux%u backlog=%zu",
+                 cbMs, addr, w, h, s_pendingDeferredCbs.size());
+    }
+
+    // Runs queued compressions while this frame's budget lasts (all of them when the
+    // backlog is long, so terrain never falls far behind, or when `all`: a terrain tile
+    // is about to be compressed at once, and the older ones must land before it).
+    void DrainDeferredCbs(bool all = false)
+    {
+        while (!s_pendingDeferredCbs.empty() &&
+               (all || DeferredCbSpentThisFrame() < kDeferredCbBudgetMs ||
+                s_pendingDeferredCbs.size() > kDeferredCbMaxBacklog))
+        {
+            PendingDeferredCb job = std::move(s_pendingDeferredCbs.front());
+            s_pendingDeferredCbs.pop_front();
+            RunDeferredCb(job.callback, job.pixels.data(), job.width, job.height, job.swapRB, job.ctx, 0);
+        }
+    }
+
+    // A level is going: queued compressions belong to the old one, and are let go
+    // (a null picture only frees the job).
+    void DiscardDeferredCbs()
+    {
+        for (PendingDeferredCb& job : s_pendingDeferredCbs) job.callback(nullptr, 0, 0, false, job.ctx);
+        s_pendingDeferredCbs.clear();
+    }
+
     void HarvestCompletedCpuReadbacks()
     {
+        DrainDeferredCbs();
         if (s_stagedCpuReadbacks.empty() || !s_cpuReadbackMapped) return;
         static uint64_t s_lastPollSubSerial = 0;
         if (s_stagedCpuReadbacks.front().submitSerial <= g.submissionSerial &&
@@ -2278,14 +2341,27 @@ namespace vk::renderer::detail
                     const uint8_t* cbPixels = (item.scaledW == item.width && item.scaledH == item.height)
                                                   ? srcBase
                                                   : dst.pixels.data();
-                    const auto tCb0 = std::chrono::steady_clock::now();
-                    item.deferredCallback(cbPixels, item.width, item.height, item.swapRB, item.deferredCtx);
-                    // Telemetry only: deferred terrain compress runs here, on the ring thread.
-                    const double cbMs = std::chrono::duration<double, std::milli>(
-                        std::chrono::steady_clock::now() - tCb0).count();
-                    if (cbMs > 3.0)
-                        LOGW("[diag] DEFERRED-CB %.2fms addr=%08X %ux%u queued=%zu",
-                             cbMs, item.addr, item.width, item.height, s_stagedCpuReadbacks.size());
+                    if (s_pendingDeferredCbs.empty() && DeferredCbSpentThisFrame() < kDeferredCbBudgetMs)
+                    {
+                        RunDeferredCb(item.deferredCallback, cbPixels, item.width, item.height,
+                                      item.swapRB, item.deferredCtx, item.addr);
+                    }
+                    else
+                    {
+                        // The readback buffer is reused: the job keeps its own copy.
+                        PendingDeferredCb job;
+                        job.callback = item.deferredCallback;
+                        job.ctx = item.deferredCtx;
+                        job.pixels.assign(cbPixels, cbPixels + size_t(item.width) * item.height * 4u);
+                        job.width = item.width;
+                        job.height = item.height;
+                        job.swapRB = item.swapRB;
+                        s_pendingDeferredCbs.push_back(std::move(job));
+                        if ((++s_deferredCbQueuedTotal % 256) == 1)
+                            LOGI("[diag] deferred terrain compressions over the %.1f ms frame budget:"
+                                 " %llu queued so far (backlog %zu)", kDeferredCbBudgetMs,
+                                 (unsigned long long)s_deferredCbQueuedTotal, s_pendingDeferredCbs.size());
+                    }
                 }
             }
             else if (item.deferredCallback)
@@ -2802,6 +2878,7 @@ bool vk::renderer::ReadResolvedRgba8(uint32_t baseAddress, uint32_t& outWidth, u
             (!isTerrainTileSource ||
              (cIt->second.width == target.width && cIt->second.serial >= curResolveSerial)))
         {
+            if (isTerrainTileSource) DrainDeferredCbs(true);
             outWidth = cIt->second.width;
             outHeight = cIt->second.height;
             outSwapRB = cIt->second.swapRB;
@@ -2848,6 +2925,7 @@ bool vk::renderer::ReadResolvedRgba8(uint32_t baseAddress, uint32_t& outWidth, u
     }
 
     if (!EnsureCpuReadbackBuffer()) return false;
+    DrainDeferredCbs(true);
     if (!g.recording && !BeginFrame()) return false;
     EndPass();
 

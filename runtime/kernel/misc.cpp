@@ -1,4 +1,5 @@
 // The clocks, delays and small queries the title makes of the kernel.
+#include "import_trace.h"
 #include <ppc_recomp_shared.h>
 #include "../pacing_trace.h"
 #include "kernel.h"
@@ -53,12 +54,12 @@ uint64_t kernel::SystemTime100ns()
     return uint64_t(duration_cast<nanoseconds>(now).count() / 100) + 116444736000000000ull;
 }
 
-PPC_FUNC(__imp__KeGetCurrentProcessType) { ctx.r3.u64 = 1; }   // title
+PPC_FUNC(__imp__KeGetCurrentProcessType) { BF3_TRACE_IMPORT("KeGetCurrentProcessType"); ctx.r3.u64 = 1; }   // title
 
-PPC_FUNC(__imp__XexCheckExecutablePrivilege) { ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__XexCheckExecutablePrivilege) { BF3_TRACE_IMPORT("XexCheckExecutablePrivilege"); ctx.r3.u64 = 0; }
 
 PPC_FUNC(__imp__HalReturnToFirmware)
-{
+{ BF3_TRACE_IMPORT("HalReturnToFirmware");
     LOGI("HalReturnToFirmware(%u) -- guest asked to shut down", ctx.r3.u32);
     kernel::ReportUnimplemented();
     std::exit(0);
@@ -82,16 +83,16 @@ uint64_t PPC_QueryTimebase()
            (1000000000ull / kTimebaseHz);
 }
 
-PPC_FUNC(__imp__KeQueryPerformanceFrequency) { ctx.r3.u64 = kTimebaseHz; }
+PPC_FUNC(__imp__KeQueryPerformanceFrequency) { BF3_TRACE_IMPORT("KeQueryPerformanceFrequency"); ctx.r3.u64 = kTimebaseHz; }
 
 PPC_FUNC(__imp__KeQuerySystemTime)
-{
+{ BF3_TRACE_IMPORT("KeQuerySystemTime");
     auto* out = GuestPtr<be64>(ctx.r3.u32);
     if (out) *out = kernel::SystemTime100ns();
 }
 
 PPC_FUNC(__imp__KeDelayExecutionThread)
-{
+{ BF3_TRACE_IMPORT("KeDelayExecutionThread");
     bf3::HealServerTransition();
     // Lock Frostbite 2's Xbox 360 client render frame limiter to fixed 30.0 Hz
     // when called from GameTime::sleep (sub_83838CF0 <- sub_8383A7F8),
@@ -131,6 +132,11 @@ PPC_FUNC(__imp__KeDelayExecutionThread)
                         // 0x8383AB54 is Xbox 360 Mode 4's extra post-sleep that waits out the
                         // rest of the 33.33 ms simulation tick after 0x8383AB0C already paced
                         // the render frame.
+                        // The offline MP tick (bots) runs inside this sleep: its cost is taken out of
+                        // the remaining sleep below instead of lengthening the frame.
+                        const auto mpStart = std::chrono::steady_clock::now();
+                        bf3::MaybeStartMultiplayer(ctx, base);
+                        const double mpSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - mpStart).count();
 #if !defined(__APPLE__)
                         bf3::MaybeTriggerTestTransition(ctx, base);
 #endif
@@ -146,7 +152,7 @@ PPC_FUNC(__imp__KeDelayExecutionThread)
                             ctx.f30.f64 = targetDt;
 
                         const double elapsed = std::bit_cast<double>(uint64_t(*GuestPtr<be64>(gameTime + 80)));
-                        const double remSec = ctx.f30.f64 - elapsed;
+                        const double remSec = ctx.f30.f64 - elapsed - mpSec;
                         if (remSec > 0.0001 && remSec < 0.100)
                         {
                             const auto deadline = std::chrono::steady_clock::now() +
@@ -208,7 +214,7 @@ PPC_FUNC(__imp__KeDelayExecutionThread)
 // data first, and reads back at its own start (runtime/install/).
 // (buffer, size)
 PPC_FUNC(__imp__XamLoaderGetLaunchData)
-{
+{ BF3_TRACE_IMPORT("XamLoaderGetLaunchData");
     const auto& data = install::LaunchData();
     if (data.empty()) { ctx.r3.u64 = X_ERROR_NOT_FOUND; return; }
     std::memcpy(GuestPtr<uint8_t>(ctx.r3.u32), data.data(), std::min<size_t>(data.size(), ctx.r4.u32));
@@ -216,7 +222,7 @@ PPC_FUNC(__imp__XamLoaderGetLaunchData)
 }
 // (data, size)
 PPC_FUNC(__imp__XamLoaderSetLaunchData)
-{
+{ BF3_TRACE_IMPORT("XamLoaderSetLaunchData");
     const auto* data = GuestPtr<const uint8_t>(ctx.r3.u32);
     install::LaunchData().assign(data, data + ctx.r4.u32);
     ctx.r3.u64 = X_ERROR_SUCCESS;
@@ -233,7 +239,7 @@ namespace
 }
 // (path, flags). No path is the way back to the dashboard.
 PPC_FUNC(__imp__XamLoaderLaunchTitle)
-{
+{ BF3_TRACE_IMPORT("XamLoaderLaunchTitle");
     if (const char* path = GuestPtr<const char>(ctx.r3.u32))
     {
         std::string name = path;
@@ -245,13 +251,13 @@ PPC_FUNC(__imp__XamLoaderLaunchTitle)
     }
     EndTitle("the title left for the dashboard");
 }
-PPC_FUNC(__imp__XamLoaderTerminateTitle) { EndTitle("the title ended itself"); }
+PPC_FUNC(__imp__XamLoaderTerminateTitle) { BF3_TRACE_IMPORT("XamLoaderTerminateTitle"); EndTitle("the title ended itself"); }
 
 // Below every version the multiplayer tests for. What a newer one turns on is
 // XSessionMigrateHost and XSessionModifySkill, which only its Live parties use
 // -- a system-link game has no party, and ends when its host leaves -- and a
 // look into xam.xex for newer entry points, which it falls back from anyway.
-PPC_FUNC(__imp__XamGetSystemVersion)    { ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__XamGetSystemVersion)    { BF3_TRACE_IMPORT("XamGetSystemVersion"); ctx.r3.u64 = 0; }
 
 // No system module is there to load or look into. The title's own wrappers
 // take "not found" as the answer to fall back from; a success that wrote no
@@ -264,15 +270,63 @@ namespace
 // (name, handleOut)
 // (module, ordinal, addressOut)
 // (name, flags, minimumVersion, handleOut)
-PPC_FUNC(__imp__XexUnloadImage)         { ctx.r3.u64 = X_STATUS_SUCCESS; }
-PPC_FUNC(__imp__XGetAVPack)             { ctx.r3.u64 = 0x010000; }   // HDMI
-PPC_FUNC(__imp__XGetLanguage)           { ctx.r3.u64 = 1; }          // English
-PPC_FUNC(__imp__KeLockL2)               { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__KeUnlockL2)             { }
-PPC_FUNC(__imp__KiApcNormalRoutineNop)  { ctx.r3.u64 = 0; }
+namespace
+{
+    std::atomic<uint32_t> g_xboxLang{ 0 };
+
+    uint32_t ParseLangCode(const char* code)
+    {
+        if (!code || !*code) return 1; // English
+        if (std::strncmp(code, "fr", 2) == 0) return 4;  // XC_LANGUAGE_FRENCH
+        if (std::strncmp(code, "de", 2) == 0) return 3;  // XC_LANGUAGE_GERMAN
+        if (std::strncmp(code, "es", 2) == 0) return 5;  // XC_LANGUAGE_SPANISH
+        if (std::strncmp(code, "it", 2) == 0) return 6;  // XC_LANGUAGE_ITALIAN
+        if (std::strncmp(code, "pl", 2) == 0) return 11; // XC_LANGUAGE_POLISH
+        if (std::strncmp(code, "ru", 2) == 0) return 12; // XC_LANGUAGE_RUSSIAN
+        if (std::strncmp(code, "pt", 2) == 0) return 9;  // XC_LANGUAGE_PORTUGUESE
+        if (std::strncmp(code, "ja", 2) == 0) return 2;  // XC_LANGUAGE_JAPANESE
+        return 1; // XC_LANGUAGE_ENGLISH
+    }
+}
+
+extern "C" void bf3_set_language(const char* langCode)
+{
+    const uint32_t id = ParseLangCode(langCode);
+    g_xboxLang.store(id, std::memory_order_release);
+    std::fprintf(stderr, "[kernel] language set: '%s' -> XC_LANGUAGE=%u (region=0x%04X)\n",
+                 langCode ? langCode : "en", id, kernel::GameRegion());
+}
+
+uint32_t kernel::LanguageId()
+{
+    uint32_t v = g_xboxLang.load(std::memory_order_acquire);
+    if (v == 0)
+    {
+        v = ParseLangCode(std::getenv("BF3_LANG"));
+        g_xboxLang.store(v, std::memory_order_release);
+    }
+    return v;
+}
+
+uint32_t kernel::GameRegion()
+{
+    static const uint32_t s_region = []() -> uint32_t {
+        if (const char* r = std::getenv("BF3_REGION"); r && *r)
+            return uint32_t(std::strtoul(r, nullptr, 0));
+        return 0x02FFu; // PAL Europe (default for European disc)
+    }();
+    return s_region;
+}
+
+PPC_FUNC(__imp__XexUnloadImage)         { BF3_TRACE_IMPORT("XexUnloadImage"); ctx.r3.u64 = X_STATUS_SUCCESS; }
+PPC_FUNC(__imp__XGetAVPack)             { BF3_TRACE_IMPORT("XGetAVPack"); ctx.r3.u64 = 0x010000; }   // HDMI
+PPC_FUNC(__imp__XGetLanguage)           { BF3_TRACE_IMPORT("XGetLanguage"); ctx.r3.u64 = kernel::LanguageId(); }
+PPC_FUNC(__imp__KeLockL2)               { BF3_TRACE_IMPORT("KeLockL2"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__KeUnlockL2)             { BF3_TRACE_IMPORT("KeUnlockL2"); }
+PPC_FUNC(__imp__KiApcNormalRoutineNop)  { BF3_TRACE_IMPORT("KiApcNormalRoutineNop"); ctx.r3.u64 = 0; }
 
 PPC_FUNC(__imp__DbgPrint)
-{
+{ BF3_TRACE_IMPORT("DbgPrint");
     // Guest varargs are awkward and the format string alone is the useful part.
     std::string fmt = GuestAnsi(ctx.r3.u32);
     if (!fmt.empty() && fmt.back() == '\n') fmt.pop_back();
@@ -282,7 +336,7 @@ PPC_FUNC(__imp__DbgPrint)
 // NTSTATUS -> Win32 error. Called on every failed operation, so only the codes
 // the runtime actually returns matter.
 PPC_FUNC(__imp__RtlNtStatusToDosError)
-{
+{ BF3_TRACE_IMPORT("RtlNtStatusToDosError");
     uint32_t status = ctx.r3.u32;
     switch (status)
     {
@@ -300,7 +354,7 @@ PPC_FUNC(__imp__RtlNtStatusToDosError)
 // Without this every OBJECT_ATTRIBUTES the title builds carries an empty name,
 // so no file can ever be opened.
 PPC_FUNC(__imp__RtlInitAnsiString)
-{
+{ BF3_TRACE_IMPORT("RtlInitAnsiString");
     struct XAnsiString { be16 length; be16 maximumLength; be32 pointer; };
     auto* dest = GuestPtr<XAnsiString>(ctx.r3.u32);
     if (!dest) return;
@@ -326,7 +380,7 @@ PPC_FUNC(__imp__RtlInitAnsiString)
 //
 // (unicodeOut, maxBytesOut, bytesOut, multiByte, bytesIn)
 PPC_FUNC(__imp__RtlMultiByteToUnicodeN)
-{
+{ BF3_TRACE_IMPORT("RtlMultiByteToUnicodeN");
     auto* out = GuestPtr<be16>(ctx.r3.u32);
     const auto* in = GuestPtr<const uint8_t>(ctx.r6.u32);
     const uint32_t count = (out && in) ? std::min(ctx.r4.u32 / 2, ctx.r7.u32) : 0;
@@ -337,7 +391,7 @@ PPC_FUNC(__imp__RtlMultiByteToUnicodeN)
 
 // (multiByteOut, maxBytesOut, bytesOut, unicode, bytesIn)
 PPC_FUNC(__imp__RtlUnicodeToMultiByteN)
-{
+{ BF3_TRACE_IMPORT("RtlUnicodeToMultiByteN");
     auto* out = GuestPtr<uint8_t>(ctx.r3.u32);
     const auto* in = GuestPtr<const be16>(ctx.r6.u32);
     const uint32_t count = (out && in) ? std::min(ctx.r4.u32, ctx.r7.u32 / 2) : 0;
@@ -351,7 +405,7 @@ PPC_FUNC(__imp__RtlUnicodeToMultiByteN)
 }
 
 PPC_FUNC(__imp__RtlFillMemoryUlong)
-{
+{ BF3_TRACE_IMPORT("RtlFillMemoryUlong");
     uint32_t length = ctx.r4.u32 & ~3u;
     auto* dest = GuestPtr<be32>(ctx.r3.u32);
     if (!dest) return;
@@ -359,7 +413,7 @@ PPC_FUNC(__imp__RtlFillMemoryUlong)
 }
 
 PPC_FUNC(__imp__RtlCompareMemoryUlong)
-{
+{ BF3_TRACE_IMPORT("RtlCompareMemoryUlong");
     uint32_t length = ctx.r4.u32 & ~3u;
     auto* src = GuestPtr<be32>(ctx.r3.u32);
     uint32_t matched = 0;

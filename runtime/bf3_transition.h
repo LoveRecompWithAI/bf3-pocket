@@ -21,10 +21,20 @@ namespace bf3
     // (Documents/bf3_diagnostic.log on iOS) if frame submission stalls.
     void StartTransitionWatchdog();
 
+    // Offline multiplayer: once the front end is loaded, posts the level load for the configured
+    // MP map with its GameMode inclusion (runs on the main guest thread, every frame, cheap).
+    void MaybeStartMultiplayer(::PPCContext& ctx, unsigned char* base);
+    bool MultiplayerLevelLoaded();
+    void NoteServerLoadTarget(const char* levelName);
+    void NoteClientLoadDone();
+    void NoteServerLoadDone();
+
 #if !defined(__APPLE__)
     // Linux-only automated test hook (BF3_TEST_TRANSITION_FRAME=<frame>) to fire
     // Frostbite's ServerLevelLoadMessage ("Levels/SP_Earthquake/SP_Earthquake")
     // from the main guest thread during live SP_New_York gameplay.
     void MaybeTriggerTestTransition(::PPCContext& ctx, unsigned char* base);
+    // Linux-only: drives BF3_MP_TEST_PRESS from XamInputGetState even when deploy screen < 30 FPS.
+    void PumpTestPresses();
 #endif
 }
