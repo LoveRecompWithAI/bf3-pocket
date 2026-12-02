@@ -87,45 +87,31 @@ BF3 Pocket runs the Xbox 360 build of Battlefield 3 as a **native ARM64 iOS app*
 
 ## 🛠️ Build & install
 
-> You need **your own legal copy of Battlefield 3 for Xbox 360** (Disc 2 for campaign, Disc 1 for multiplayer).
+> You need **your own legal copy of Battlefield 3 for Xbox 360** as `.iso` images of your discs (Disc 2 for the single-player campaign, Disc 1 for multiplayer).
 > Nothing from the game is included or downloaded by this project.
 
-### Step 1: get your game data ready
+### Step 1: get the app
 
-- **On iPhone (easiest):** open BF3 Pocket, accept the ownership attestation, pick your language, and select your own Disc 2 (and optionally Disc 1) `.iso` files directly from the iOS Files picker. The app streams and extracts only the required files automatically.
-- **Or extract on a computer:** you can still extract your `.iso` beforehand with [`extract-xiso`](https://github.com/XboxDev/extract-xiso) and copy the extracted folder (`Default.xex`, `BF.Main.xex`, `Engine.BuildInfo.xex`, `Data/layout.toc`, `Data/initfs_Xenon`, `Data/Xenon/...`) into **On My iPhone ▸ BF3App**.
+- **Option A — Prebuilt (easiest):** download `BF3Pocket-*-unsigned.ipa` from the [Releases](../../releases) page.
+- **Option B — Build from source:** see [Build from source](#build-from-source) below.
 
-### Step 2: get the app
+### Step 2: sign and install it on your iPhone
 
-**Option A, prebuilt (easiest).** Download `BF3Pocket-*-unsigned.ipa` from the [Releases](../../releases) page.
-
-**Option B, build it yourself.** See [Build from source](#build-from-source) below.
-
-### Step 3: sign and install it on your iPhone
-
-Sign the IPA with **your own Apple ID** and install it with one of: [xtool](https://github.com/xtool-org/xtool)
-(`xtool install --usb BF3Pocket-*-unsigned.ipa`), Sideloadly or AltStore. Enable *Developer Mode* on the iPhone
+Sign the IPA with **your own Apple ID** and install it with [xtool](https://github.com/xtool-org/xtool)
+(`xtool install --usb BF3Pocket-*-unsigned.ipa`), Sideloadly, or AltStore. Enable *Developer Mode* on the iPhone
 (Settings ▸ Privacy & Security). Nothing about your account is stored in this repository.
 
-### Step 4: copy the game files to the iPhone
+### Step 3: put your Xbox 360 `.iso` files on your iPhone (or an external USB drive)
 
-Copy the **contents** of your extracted folder (not the `.iso`) into the app's folder:
+Place your own Battlefield 3 Xbox 360 **Disc 2** (campaign) and **Disc 1** (multiplayer) `.iso` files anywhere accessible from the iOS **Files** app (On My iPhone, iCloud Drive, or an external USB-C drive). No PC extraction is needed.
 
-**Files app ▸ On My iPhone ▸ BF3App**
+### Step 4: first launch & automatic ISO import
 
-| From | How |
-|---|---|
-| Mac | Finder ▸ your iPhone ▸ *Files* tab ▸ drag the files onto **BF3App** |
-| Windows | iTunes / Apple Devices ▸ *File Sharing* ▸ **BF3App** ▸ *Add Folder* |
-| Any | USB drive or cloud storage ▸ Files app ▸ copy into **On My iPhone ▸ BF3App** |
-
-The data is several GB, so the copy takes a while. Keep the folder structure unchanged.
-
-### Step 5: launch
-
-Open the app. If the files are missing it shows an install-help screen and keeps checking, so it starts by itself
-once the copy is finished. The **first launch is slow** (shaders and pipelines are compiled and cached); later
-launches are much faster. Use the in-game **graphics menu** to pick *Low / Medium / High* and an anti-aliasing mode.
+1. Open **BF3 Pocket**.
+2. Read and accept the **ownership attestation** and choose your **in-game language** (English, French, German, Spanish, Italian, Polish, or Russian).
+3. Select your **Disc 2** and **Disc 1** `.iso` files in the iOS Files picker (together or one after the other — the app detects Disc 1 vs. Disc 2 automatically regardless of file names).
+4. Wait for the **streaming extraction** to finish (the app reads directly from the `.iso` without duplicating the full 8.7 GB image, skips `$SystemUpdate`, shows progress + ETA, and supports cancel/resume).
+5. Play! The **first launch is slower** while shaders and pipelines are compiled and cached; subsequent launches are much faster. You can delete extracted data anytime from the **Settings** menu.
 
 ---
 
@@ -145,19 +131,16 @@ git clone https://github.com/LoveRecompWithAI/bf3-pocket.git && cd bf3-pocket
 #    refs/moltenvk/MoltenVK/MoltenVK/static/
 ( cd refs/moltenvk/MoltenVK && ./fetchDependencies --ios && make ios )
 
-# 4. Put the files you extracted in Step 1 under xex/disc2/ (git-ignored):
-#      xex/disc2/Default.xex  xex/disc2/BF.Main.xex  xex/disc2/Engine.BuildInfo.xex
-mkdir -p xex/disc2 && cp ~/bf3-disc2/*.xex xex/disc2/
-
-# 5. Recompile your own binaries locally (generates recomp/ppc*/, never committed)
+# 4. Extract the three .xex executables from your Disc 2 image into xex/disc2/ (git-ignored)
+#    for static recompilation: Default.xex, BF.Main.xex, Engine.BuildInfo.xex
 ./tools/regenerate_recomp.sh
 
-# 6. Fetch SDL3 + the XMA FFmpeg once, then build the IPA
+# 5. Fetch SDL3 + the XMA FFmpeg once, then build the clean IPA (0 game files)
 cmake -S . -B build-linux -G Ninja -DBF3_USE_SDL=ON
-./ios/build_ipa.sh        # set IOS_SDK / SWBIN if your paths differ  ->  ios/BF3App.ipa
+./ios/build_ipa.sh clean   # set IOS_SDK / SWBIN if your paths differ  ->  ios/BF3App.ipa
 ```
 
-Then continue with **Step 3** (sign and install `ios/BF3App.ipa`), **Step 4** and **Step 5** above.
+Then continue with **Step 2**, **Step 3**, and **Step 4** above.
 
 **App icon.** The project ships without an icon. Add your own `ios/AppIcon.png` and re-add
 `iconPath: AppIcon.png` to [`ios/xtool.yml`](ios/xtool.yml). Do not use official box art.
@@ -184,8 +167,8 @@ The app asks for the `increased-memory-limit` and `extended-virtual-addressing` 
 
 ## ▶️ Usage
 
-1. Install and copy your game files as described above.
-2. Launch the app and wait for the first-boot shader compilation.
+1. Install the IPA and import your Disc 2 & Disc 1 `.iso` files directly from the app as described above.
+2. Choose **Campaign** or **Local Multiplayer** (and optionally **Online P2P / LAN**) from the launch menu.
 3. Pick a graphics preset and anti-aliasing mode in the graphics menu; edit the touch layout in the controls editor.
 4. Logs are written to the app's Documents folder (`bf3_diagnostic.log`). Never post them without checking for
    personal data.
@@ -230,33 +213,34 @@ Start with [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (file-by-file map) and
 
 | Symptom | Cause / fix |
 |---|---|
-| Launcher says data is missing | Copy the **extracted** files (not the `.iso`): `BF.Main.xex` and `Data/layout.toc` must sit directly in **On My iPhone ▸ BF3App** or one folder below it |
+| Launcher says data is missing | Select your Xbox 360 Disc 2 (and Disc 1 for MP) `.iso` files in the built-in ISO importer |
 | `missing .../xex/disc2/...` while regenerating | Put your extracted `.xex` files in `xex/disc2/` first (Step 4 of *Build from source*) |
 | Link error for `libMoltenVK.a` | Build MoltenVK for iOS or add the prebuilt xcframework (see step 3) |
 | Out-of-memory crash on launch | The app needs about 4–5 GB (tested on a phone with 8 GB); the entitlements in `ios/BF3.entitlements` must be signed in |
 | Slow first boot | Shader/pipeline caches are being built; wait for the first run to finish |
-| Occasional duplicated frames / low 1 % low | Known, top priority; see [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) |
+| Performance on other iPhone models | 30 FPS pacing is resolved on iPhone 16 Pro Max; feedback and testing on other 8 GB+ iPhone models are welcome |
 | Controller does nothing | Only Xbox controllers are tested; other brands are not implemented yet |
 | App does not install | Check the signing identity and that the device is in Developer Mode |
 
 ## 🗺️ Roadmap
 
-### 🔥 Help wanted: frame-time stability
-The game runs at **30 FPS most of the time**, but the **1 % low is still rough** and some frames are shown twice.
-This is the number one problem of the project. If you can help, you will have my huge gratitude: profiling,
-frame pacing, shader/pipeline compilation hitches, memory streaming, anything. Start with
-[`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) (how to measure, what is already done, ideas to try) and open an
-issue or a pull request. Do not hesitate to ask questions.
+### 🤖 Help wanted: Bot AI system
+Performance and frame pacing are now resolved on iPhone 16 Pro Max (validation on other iPhone models is still welcome).
+Our **number one priority** for contributors is now the **offline multiplayer bot system**.
+
+To get realistic bots working quickly, we relied on [**fun-bots**](https://github.com/Joe91/fun-bots) (the popular Battlefield 3 bot mod for Venice Unleashed by Joe91 and contributors) as our reference and built a compatibility layer in `runtime/mp/` (embedded Lua 5.4.7 interpreter without JIT, Frostbite 2 server player/spawn/input hooks, real Havok collision raycasts for line of sight, scored target selection, and a realistic aim model). Because `fun-bots` does not publish an open-source license, **none of its scripts or `.map` files are included in this repository or in the published IPA** — users who want to use it must supply their own copy in the app's Documents folder, otherwise the app falls back to the basic built-in bots.
+
+If you can help improve the bot system — whether refining the compatibility layer, improving navigation/tactics/cover, adding Rush M-COM objectives and vehicle driving, or helping build a complete native open-source bot AI — your help will be hugely appreciated! Open an issue or a pull request, and feel free to ask questions.
 
 ### Next
-- [ ] Remove the remaining frame-time stutter and improve the 1 % low
+- [x] Stable 30 FPS performance and frame pacing (verified on iPhone 16 Pro Max; needs validation on other iPhone models)
+- [ ] Improve offline bot AI (navigation, tactics, Rush M-COM arming/disarming, bot vehicle driving, and native open-source bot AI)
 - [ ] Support for other controllers (PlayStation, generic MFi, ...)
 - [ ] Foliage / undergrowth streaming fixes
 - [ ] Rare textures that never load
 - [x] Offline local multiplayer vs. bots (TDM & Conquest) & P2P / LAN foundation
 - [x] Direct Xbox 360 Disc 1 & Disc 2 ISO import on iOS
 - [x] First-launch attestation & EU language selector
-- [ ] Rush M-COM arming/disarming and bot vehicle driving
 - [ ] Two-device real-world iOS P2P/NAT testing
 - [ ] Repeatable build on macOS / Xcode
 
@@ -271,7 +255,7 @@ Pull requests are welcome. Before opening one:
 
 ## 🙏 Credits
 
-Inspired by [**IW4 Pocket**](https://github.com/MarkusSela/IW4-Pocket) by [MarkusSela](https://github.com/MarkusSela), the project that made me want to build my own port. Built on the work of the [mw2-recompiled-ios](https://github.com/vrcnx/mw2-recompiled-ios) project,
+Inspired by [**IW4 Pocket**](https://github.com/MarkusSela/IW4-Pocket) by [MarkusSela](https://github.com/MarkusSela), the project that made me want to build my own port. Offline bot support was built with the help of [**fun-bots**](https://github.com/Joe91/fun-bots) (Joe91 and contributors, compatibility layer only — no `fun-bots` files included). Built on the work of the [mw2-recompiled-ios](https://github.com/vrcnx/mw2-recompiled-ios) project,
 [XenonRecomp / XenosRecomp](https://github.com/hedge-dev/XenonRecomp), [Xenia](https://github.com/xenia-project/xenia),
 [MoltenVK](https://github.com/KhronosGroup/MoltenVK), [SDL3](https://github.com/libsdl-org/SDL) and FFmpeg.
 Full list with licenses: [`CREDITS.md`](CREDITS.md).
