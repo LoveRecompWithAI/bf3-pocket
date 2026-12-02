@@ -12,6 +12,7 @@
 // host, so any number of copies can run on one machine. Datagrams to a stand-in
 // address or to the broadcast address go to the service, and ones to this
 // machine's own address come straight back.
+#include "import_trace.h"
 #include <ppc_recomp_shared.h>
 #include "kernel.h"
 #include "objects.h"
@@ -211,6 +212,7 @@ namespace
 
     uint32_t StandIn(uint64_t id)
     {
+        if (id >= 2 && id <= 254) return 0x0A000000u | uint32_t(id);   // direct virtual P2P peer 10.0.0.<id>
         std::lock_guard g(g_peers.lock);
         auto it = g_peers.address.find(id);
         if (it != g_peers.address.end()) return it->second;
@@ -250,6 +252,11 @@ namespace
 
     bool PeerAt(uint32_t address, uint64_t& id)
     {
+        if ((address & 0xFFFFFF00u) == 0x0A000000u && (address & 0xFFu) >= 2 && (address & 0xFFu) <= 254)
+        {
+            id = uint64_t(address & 0xFFu);
+            return true;
+        }
         std::lock_guard g(g_peers.lock);
         auto it = g_peers.peer.find(address);
         if (it == g_peers.peer.end()) return false;
@@ -280,23 +287,23 @@ void kernel::TitleXnAddr(void* out36)
 // Signed in to Live, the address says so: the title's party refuses to add a
 // player -- itself included -- whose address has no online part.
 PPC_FUNC(__imp__NetDll_XNetGetTitleXnAddr)
-{
+{ BF3_TRACE_IMPORT("NetDll_XNetGetTitleXnAddr");
     // NetDll entry points take the interface as r3.
     if (auto* addr = GuestPtr<XNADDR>(ctx.r4.u32)) kernel::TitleXnAddr(addr);
     ctx.r3.u64 = XNET_GET_XNADDR_STATIC | XNET_GET_XNADDR_ETHERNET |
                  (online::Live() ? XNET_GET_XNADDR_GATEWAY | XNET_GET_XNADDR_DNS | XNET_GET_XNADDR_ONLINE : 0);
 }
 
-PPC_FUNC(__imp__XNetLogonGetTitleID) { ctx.r3.u64 = 0x45410950; }
+PPC_FUNC(__imp__XNetLogonGetTitleID) { BF3_TRACE_IMPORT("XNetLogonGetTitleID"); ctx.r3.u64 = 0x45410950; }
 
-PPC_FUNC(__imp__NetDll_XNetStartup)  { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__NetDll_WSACleanup)   { ctx.r3.u64 = 0; }
-PPC_FUNC(__imp__NetDll_WSAGetLastError) { ctx.r3.u64 = t_lastError; }
+PPC_FUNC(__imp__NetDll_XNetStartup)  { BF3_TRACE_IMPORT("NetDll_XNetStartup"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__NetDll_WSACleanup)   { BF3_TRACE_IMPORT("NetDll_WSACleanup"); ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__NetDll_WSAGetLastError) { BF3_TRACE_IMPORT("NetDll_WSAGetLastError"); ctx.r3.u64 = t_lastError; }
 
 // The title reads the version words straight back out, so leaving the block
 // untouched makes it report the nonsense it found there and restart itself.
 PPC_FUNC(__imp__NetDll_WSAStartup)
-{
+{ BF3_TRACE_IMPORT("NetDll_WSAStartup");
 #ifdef _WIN32
     // The host's Winsock too: without an online service the sockets below are
     // real ones, and every call fails until it is started.
@@ -341,13 +348,13 @@ namespace
                        XNET_ETHERNET_LINK_FULL_DUPLEX = 8;
 }
 PPC_FUNC(__imp__NetDll_XNetGetEthernetLinkStatus)
-{
+{ BF3_TRACE_IMPORT("NetDll_XNetGetEthernetLinkStatus");
     ctx.r3.u64 = EthernetLinkUp()
         ? (XNET_ETHERNET_LINK_ACTIVE | XNET_ETHERNET_LINK_100MBPS | XNET_ETHERNET_LINK_FULL_DUPLEX) : 0;
 }
 
 PPC_FUNC(__imp__NetDll_XNetRandom)
-{
+{ BF3_TRACE_IMPORT("NetDll_XNetRandom");
     uint32_t length = ctx.r5.u32;
     if (auto* p = GuestPtr<uint8_t>(ctx.r4.u32))
     {
@@ -361,7 +368,7 @@ PPC_FUNC(__imp__NetDll_XNetRandom)
 // found: the address names the peer, and this machine's own is the loopback,
 // which the host's sockets carry.
 PPC_FUNC(__imp__NetDll_XNetXnAddrToInAddr)
-{
+{ BF3_TRACE_IMPORT("NetDll_XNetXnAddrToInAddr");
     auto* service = online::Get();
     const auto* addr = GuestPtr<XNADDR>(ctx.r4.u32);
     auto* out = GuestPtr<be32>(ctx.r6.u32);
@@ -379,7 +386,7 @@ PPC_FUNC(__imp__NetDll_XNetXnAddrToInAddr)
 
 // (xnet, IN_ADDR, XNADDR* out, XNKID* out). Who a datagram came from.
 PPC_FUNC(__imp__NetDll_XNetInAddrToXnAddr)
-{
+{ BF3_TRACE_IMPORT("NetDll_XNetInAddrToXnAddr");
     auto* service = online::Get();
     const uint32_t address = ctx.r4.u32;
     auto* addr = GuestPtr<XNADDR>(ctx.r5.u32);
@@ -403,15 +410,15 @@ PPC_FUNC(__imp__NetDll_XNetInAddrToXnAddr)
 
 // The service is already a connection to everyone it can name.
 PPC_FUNC(__imp__NetDll_XNetConnect)
-{
+{ BF3_TRACE_IMPORT("NetDll_XNetConnect");
     ctx.r3.u64 = online::Get() ? 0 : X_WSAENETDOWN;
 }
-PPC_FUNC(__imp__NetDll_XNetGetConnectStatus)  { ctx.r3.u64 = 2; }   // XNET_CONNECT_STATUS_CONNECTED
-PPC_FUNC(__imp__NetDll_XNetUnregisterInAddr)  { ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__NetDll_XNetGetConnectStatus)  { BF3_TRACE_IMPORT("NetDll_XNetGetConnectStatus"); ctx.r3.u64 = 2; }   // XNET_CONNECT_STATUS_CONNECTED
+PPC_FUNC(__imp__NetDll_XNetUnregisterInAddr)  { BF3_TRACE_IMPORT("NetDll_XNetUnregisterInAddr"); ctx.r3.u64 = 0; }
 
 // Xbox Live's own servers, which nothing here stands in for.
-PPC_FUNC(__imp__NetDll_XNetServerToInAddr)    { ctx.r3.u64 = X_WSAENETDOWN; }
-PPC_FUNC(__imp__NetDll_XNetXnAddrToMachineId) { ctx.r3.u64 = X_WSAENETDOWN; }
+PPC_FUNC(__imp__NetDll_XNetServerToInAddr)    { BF3_TRACE_IMPORT("NetDll_XNetServerToInAddr"); ctx.r3.u64 = X_WSAENETDOWN; }
+PPC_FUNC(__imp__NetDll_XNetXnAddrToMachineId) { BF3_TRACE_IMPORT("NetDll_XNetXnAddrToMachineId"); ctx.r3.u64 = X_WSAENETDOWN; }
 
 // (xnet, flags, event, XNQOS** out). Signed in to Live, the title measures its
 // line to Live's own service once it is told the connection is up; there is no
@@ -421,7 +428,7 @@ PPC_FUNC(__imp__NetDll_XNetXnAddrToMachineId) { ctx.r3.u64 = X_WSAENETDOWN; }
 // XNQOS { cxnqos, cxnqosPending, XNQOSINFO[1] }; XNQOSINFO { bFlags, bReserved,
 // cProbesXmit, cProbesRecv, cbData, pbData, wRttMin, wRttMed, dwUpBps, dwDnBps }.
 PPC_FUNC(__imp__NetDll_XNetQosServiceLookup)
-{
+{ BF3_TRACE_IMPORT("NetDll_XNetQosServiceLookup");
     auto* out = GuestPtr<be32>(ctx.r6.u32);
     if (!online::Live() || !out) { ctx.r3.u64 = X_WSAENETDOWN; return; }
     constexpr uint32_t kSize = 8 + 24;
@@ -446,18 +453,18 @@ PPC_FUNC(__imp__NetDll_XNetQosServiceLookup)
 
 // (xnet, XNQOS*): what a lookup handed out.
 PPC_FUNC(__imp__NetDll_XNetQosRelease)
-{
+{ BF3_TRACE_IMPORT("NetDll_XNetQosRelease");
     if (ctx.r4.u32) kernel::FreeGuest(ctx.r4.u32);
     ctx.r3.u64 = 0;
 }
 // A host offering its session's details to machines that probe it before
 // joining. Nothing probes: invitations and the party's own join do not.
-PPC_FUNC(__imp__NetDll_XNetQosListen)         { ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__NetDll_XNetQosListen)         { BF3_TRACE_IMPORT("NetDll_XNetQosListen"); ctx.r3.u64 = 0; }
 
 // Even offline single-player binds a local UDP port and talks to itself over
 // it, and refuses to start if that fails.
 PPC_FUNC(__imp__NetDll_socket)
-{
+{ BF3_TRACE_IMPORT("NetDll_socket");
     const bool isStream = (ctx.r5.u32 == 1);
     socket_t s = ::socket(AF_INET, isStream ? SOCK_STREAM : SOCK_DGRAM, 0);
     if (s == socket_t(INVALID_SOCKET)) { t_lastError = LastHostError(); ctx.r3.u64 = uint32_t(-1); return; }
@@ -476,7 +483,7 @@ PPC_FUNC(__imp__NetDll_socket)
 }
 
 PPC_FUNC(__imp__NetDll_closesocket)
-{
+{ BF3_TRACE_IMPORT("NetDll_closesocket");
     std::lock_guard g(g_socketLock);
     auto it = g_sockets.find(ctx.r4.u32);
     if (it != g_sockets.end()) { MW2_CLOSESOCKET(it->second.host); g_sockets.erase(it); }
@@ -484,7 +491,7 @@ PPC_FUNC(__imp__NetDll_closesocket)
 }
 
 PPC_FUNC(__imp__NetDll_bind)
-{
+{ BF3_TRACE_IMPORT("NetDll_bind");
     socket_t s = HostSocket(ctx.r4.u32);
     sockaddr_in addr{};
     if (s == socket_t(INVALID_SOCKET) || !ReadSockAddr(ctx.r5.u32, addr))
@@ -509,7 +516,7 @@ PPC_FUNC(__imp__NetDll_bind)
 }
 
 PPC_FUNC(__imp__NetDll_connect)
-{
+{ BF3_TRACE_IMPORT("NetDll_connect");
     socket_t s = HostSocket(ctx.r4.u32);
     sockaddr_in addr{};
     if (s == socket_t(INVALID_SOCKET) || !ReadSockAddr(ctx.r5.u32, addr))
@@ -521,7 +528,7 @@ PPC_FUNC(__imp__NetDll_connect)
 }
 
 PPC_FUNC(__imp__NetDll_ioctlsocket)
-{
+{ BF3_TRACE_IMPORT("NetDll_ioctlsocket");
     // Only FIONBIO is used.
     socket_t s = HostSocket(ctx.r4.u32);
     if (s == socket_t(INVALID_SOCKET)) { t_lastError = 10038; ctx.r3.u64 = uint32_t(-1); return; }
@@ -543,7 +550,7 @@ PPC_FUNC(__imp__NetDll_ioctlsocket)
 }
 
 PPC_FUNC(__imp__NetDll_setsockopt)
-{
+{ BF3_TRACE_IMPORT("NetDll_setsockopt");
     // The title sets broadcast and buffer sizes; accepting them is enough.
     ctx.r3.u64 = 0;
 }
@@ -646,7 +653,7 @@ namespace
 
 // (socket, buffer, length, flags, to, toLength)
 PPC_FUNC(__imp__NetDll_sendto)
-{
+{ BF3_TRACE_IMPORT("NetDll_sendto");
     const Socket socket = FindSocket(ctx.r4.u32);
     socket_t s = socket.host;
     sockaddr_in addr{};
@@ -693,7 +700,7 @@ PPC_FUNC(__imp__NetDll_sendto)
 }
 
 PPC_FUNC(__imp__NetDll_recvfrom)
-{
+{ BF3_TRACE_IMPORT("NetDll_recvfrom");
     socket_t s = HostSocket(ctx.r4.u32);
     if (s == socket_t(INVALID_SOCKET)) { t_lastError = 10038; ctx.r3.u64 = uint32_t(-1); return; }
 
@@ -755,7 +762,7 @@ PPC_FUNC(__imp__NetDll_recvfrom)
 }
 
 PPC_FUNC(__imp__NetDll_send)
-{
+{ BF3_TRACE_IMPORT("NetDll_send");
     socket_t s = HostSocket(ctx.r4.u32);
     if (s == socket_t(INVALID_SOCKET)) { t_lastError = 10038; ctx.r3.u64 = uint32_t(-1); return; }
     ssize_t sent = ::send(s, GuestPtr<const char>(ctx.r5.u32), ctx.r6.u32, 0);
@@ -765,7 +772,7 @@ PPC_FUNC(__imp__NetDll_send)
 }
 
 PPC_FUNC(__imp__NetDll_recv)
-{
+{ BF3_TRACE_IMPORT("NetDll_recv");
     socket_t s = HostSocket(ctx.r4.u32);
     if (s == socket_t(INVALID_SOCKET)) { t_lastError = 10038; ctx.r3.u64 = uint32_t(-1); return; }
     thread_local std::vector<char> bounce;
@@ -777,14 +784,14 @@ PPC_FUNC(__imp__NetDll_recv)
 }
 
 PPC_FUNC(__imp__NetDll_shutdown)
-{
+{ BF3_TRACE_IMPORT("NetDll_shutdown");
     socket_t s = HostSocket(ctx.r4.u32);
     if (s != socket_t(INVALID_SOCKET)) ::shutdown(s, int(ctx.r5.u32));
     ctx.r3.u64 = 0;
 }
 
 PPC_FUNC(__imp__NetDll_getsockname)
-{
+{ BF3_TRACE_IMPORT("NetDll_getsockname");
     socket_t s = HostSocket(ctx.r4.u32);
     if (s == socket_t(INVALID_SOCKET) || !ctx.r5.u32)
     { t_lastError = 10038; ctx.r3.u64 = uint32_t(-1); return; }
@@ -799,7 +806,7 @@ PPC_FUNC(__imp__NetDll_getsockname)
 }
 
 PPC_FUNC(__imp__NetDll_getpeername)
-{
+{ BF3_TRACE_IMPORT("NetDll_getpeername");
     socket_t s = HostSocket(ctx.r4.u32);
     if (s == socket_t(INVALID_SOCKET) || !ctx.r5.u32)
     { t_lastError = 10038; ctx.r3.u64 = uint32_t(-1); return; }
@@ -813,7 +820,7 @@ PPC_FUNC(__imp__NetDll_getpeername)
 }
 
 PPC_FUNC(__imp__NetDll_getsockopt)
-{
+{ BF3_TRACE_IMPORT("NetDll_getsockopt");
     const uint32_t optname = ctx.r6.u32;
     const uint32_t optval = ctx.r7.u32;
     const uint32_t optlen = ctx.r8.u32;
@@ -827,7 +834,7 @@ PPC_FUNC(__imp__NetDll_getsockopt)
 }
 
 PPC_FUNC(__imp__NetDll_listen)
-{
+{ BF3_TRACE_IMPORT("NetDll_listen");
     socket_t s = HostSocket(ctx.r4.u32);
     if (s == socket_t(INVALID_SOCKET)) { t_lastError = 10038; ctx.r3.u64 = uint32_t(-1); return; }
     if (::listen(s, int(ctx.r5.u32)) != 0) { t_lastError = LastHostError(); ctx.r3.u64 = uint32_t(-1); return; }
@@ -835,7 +842,7 @@ PPC_FUNC(__imp__NetDll_listen)
 }
 
 PPC_FUNC(__imp__NetDll_accept)
-{
+{ BF3_TRACE_IMPORT("NetDll_accept");
     socket_t s = HostSocket(ctx.r4.u32);
     if (s == socket_t(INVALID_SOCKET)) { t_lastError = 10038; ctx.r3.u64 = uint32_t(-1); return; }
     sockaddr_in peer{};
@@ -857,7 +864,7 @@ PPC_FUNC(__imp__NetDll_accept)
 }
 
 PPC_FUNC(__imp__NetDll_select)
-{
+{ BF3_TRACE_IMPORT("NetDll_select");
     const uint32_t readAddr = ctx.r5.u32;
     const uint32_t writeAddr = ctx.r6.u32;
     const uint32_t exceptAddr = ctx.r7.u32;
@@ -937,7 +944,7 @@ PPC_FUNC(__imp__NetDll_select)
 
 // Direct WinSock event & fd_set helpers (NO XNCALLER_TITLE in r3!)
 PPC_FUNC(__imp__NetDll___WSAFDIsSet)
-{
+{ BF3_TRACE_IMPORT("NetDll___WSAFDIsSet");
     const uint32_t gs = ctx.r3.u32;
     const uint32_t setAddr = ctx.r4.u32;
     if (!setAddr) { ctx.r3.u64 = 0; return; }
@@ -948,7 +955,7 @@ PPC_FUNC(__imp__NetDll___WSAFDIsSet)
 }
 
 PPC_FUNC(__imp__NetDll_WSACreateEvent)
-{
+{ BF3_TRACE_IMPORT("NetDll_WSACreateEvent");
     auto ev = std::make_shared<kernel::Event>();
     ev->manualReset = true;
     ev->signalled = false;
@@ -956,26 +963,26 @@ PPC_FUNC(__imp__NetDll_WSACreateEvent)
 }
 
 PPC_FUNC(__imp__NetDll_WSACloseEvent)
-{
+{ BF3_TRACE_IMPORT("NetDll_WSACloseEvent");
     ctx.r3.u64 = kernel::CloseHandle(ctx.r3.u32) ? 1 : 0;
 }
 
 PPC_FUNC(__imp__NetDll_WSASetEvent)
-{
+{ BF3_TRACE_IMPORT("NetDll_WSASetEvent");
     auto ev = kernel::LookupHandleAs<kernel::Event>(ctx.r3.u32);
     if (ev) ev->Set();
     ctx.r3.u64 = ev ? 1 : 0;
 }
 
 PPC_FUNC(__imp__NetDll_WSAResetEvent)
-{
+{ BF3_TRACE_IMPORT("NetDll_WSAResetEvent");
     auto ev = kernel::LookupHandleAs<kernel::Event>(ctx.r3.u32);
     if (ev) ev->Reset();
     ctx.r3.u64 = ev ? 1 : 0;
 }
 
 PPC_FUNC(__imp__NetDll_WSAWaitForMultipleEvents)
-{
+{ BF3_TRACE_IMPORT("NetDll_WSAWaitForMultipleEvents");
     // Direct ABI (no XNCALLER_TITLE): r3=cEvents, r4=lphEvents, r5=fWaitAll, r6=dwTimeout, r7=fAlertable
     const uint32_t count = ctx.r3.u32;
     const uint32_t eventsAddr = ctx.r4.u32;
@@ -1048,7 +1055,7 @@ PPC_FUNC(__imp__NetDll_WSAWaitForMultipleEvents)
 
 // Overlapped socket receives (WITH XNCALLER_TITLE in r3!)
 PPC_FUNC(__imp__NetDll_WSARecvFrom)
-{
+{ BF3_TRACE_IMPORT("NetDll_WSARecvFrom");
     const uint32_t guestSock = ctx.r4.u32;
     const uint32_t buffersAddr = ctx.r5.u32;
     const uint32_t bufferCount = ctx.r6.u32;
@@ -1143,7 +1150,7 @@ PPC_FUNC(__imp__NetDll_WSARecvFrom)
 }
 
 PPC_FUNC(__imp__NetDll_WSARecv)
-{
+{ BF3_TRACE_IMPORT("NetDll_WSARecv");
     const uint32_t guestSock = ctx.r4.u32;
     const uint32_t buffersAddr = ctx.r5.u32;
     const uint32_t bufferCount = ctx.r6.u32;
@@ -1228,7 +1235,7 @@ PPC_FUNC(__imp__NetDll_WSARecv)
 }
 
 PPC_FUNC(__imp__NetDll_WSAGetOverlappedResult)
-{
+{ BF3_TRACE_IMPORT("NetDll_WSAGetOverlappedResult");
     const uint32_t guestSock = ctx.r4.u32;
     const uint32_t overlappedAddr = ctx.r5.u32;
     const uint32_t transferAddr = ctx.r6.u32;
@@ -1271,7 +1278,7 @@ PPC_FUNC(__imp__NetDll_WSAGetOverlappedResult)
 }
 
 PPC_FUNC(__imp__NetDll_inet_addr)
-{
+{ BF3_TRACE_IMPORT("NetDll_inet_addr");
     std::string text = GuestAnsi(ctx.r3.u32);
     in_addr addr{};
     if (text.empty() || inet_pton(AF_INET, text.c_str(), &addr) != 1)

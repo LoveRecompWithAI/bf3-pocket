@@ -103,6 +103,7 @@ namespace online
     // One per backend, in its file.
     std::unique_ptr<Service> MakeSteam();
     std::unique_ptr<Service> MakeLan();
+    std::unique_ptr<Service> MakeLocal();   // offline multiplayer: in-process only
 
     // The service, started on first use: the first backend built in that
     // starts. Null when there is none or none could start.

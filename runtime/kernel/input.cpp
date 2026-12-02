@@ -1,7 +1,11 @@
 // XamInput* -- gamepad state. Backed by SDL3 when available; otherwise reports
 // "no controller connected", which is a truthful answer the title handles.
+#include "import_trace.h"
 #include <ppc_recomp_shared.h>
 #include "kernel.h"
+#if !defined(__APPLE__)
+#include "../bf3_transition.h"
+#endif
 #ifdef __APPLE__
 #include <TargetConditionals.h>
 #endif
@@ -15,6 +19,7 @@
 #include "../signin.h"
 #include "../menu/menu.h"
 #include "../stutters.h"
+#include "../gpu/gpu.h"
 #include "../gpu/vulkan/renderer.h"
 #include <atomic>
 
@@ -309,20 +314,40 @@ namespace
 #endif
 
     std::atomic<uint16_t> g_touchButtons{ 0 };
+    std::atomic<uint16_t> g_touchButtonsLatch{ 0 };     // held across ALL XamInputGetState polls in one full frame
+    std::atomic<uint64_t> g_touchButtonsLatchFrame{ 0 };
     std::atomic<uint8_t>  g_touchTriggers[2]{ 0, 0 };
+    std::atomic<uint8_t>  g_touchTriggersLatch[2]{ 0, 0 };
+    std::atomic<uint64_t> g_touchTriggersLatchFrame[2]{ 0, 0 };
     std::atomic<int16_t>  g_touchAxes[4]{ 0, 0, 0, 0 };
 }
 
 extern "C" void bf3_touch_set_button(uint16_t xinputMask, int down)
 {
-    if (down) g_touchButtons.fetch_or(xinputMask, std::memory_order_relaxed);
-    else      g_touchButtons.fetch_and(uint16_t(~xinputMask), std::memory_order_relaxed);
+    if (down)
+    {
+        g_touchButtons.fetch_or(xinputMask, std::memory_order_relaxed);
+        g_touchButtonsLatch.fetch_or(xinputMask, std::memory_order_relaxed);
+        g_touchButtonsLatchFrame.store(0, std::memory_order_release);
+    }
+    else
+    {
+        g_touchButtons.fetch_and(uint16_t(~xinputMask), std::memory_order_relaxed);
+    }
 }
 
 extern "C" void bf3_touch_set_trigger(int triggerIndex, uint8_t value)
 {
     if (triggerIndex >= 0 && triggerIndex < 2)
+    {
         g_touchTriggers[triggerIndex].store(value, std::memory_order_relaxed);
+        if (value > 0)
+        {
+            uint8_t prev = g_touchTriggersLatch[triggerIndex].load(std::memory_order_relaxed);
+            while (value > prev && !g_touchTriggersLatch[triggerIndex].compare_exchange_weak(prev, value, std::memory_order_relaxed)) {}
+            g_touchTriggersLatchFrame[triggerIndex].store(0, std::memory_order_release);
+        }
+    }
 }
 
 extern "C" void bf3_touch_set_axis(int axisIndex, int16_t value)
@@ -332,11 +357,14 @@ extern "C" void bf3_touch_set_axis(int axisIndex, int16_t value)
 }
 
 PPC_FUNC(__imp__XamInputGetState)
-{
+{ BF3_TRACE_IMPORT("XamInputGetState");
     // The title polls input once a frame from its main thread, which makes this
     // the cheapest place to hand the engine a scripted console command.
     online::Frame();
     console::Pump(ctx, base);
+#if !defined(__APPLE__)
+    if (ctx.r3.u32 == 0) bf3::PumpTestPresses();
+#endif
 
     uint32_t user  = ctx.r3.u32;
     uint32_t sAddr = ctx.r5.u32;
@@ -356,7 +384,24 @@ PPC_FUNC(__imp__XamInputGetState)
 #else
     const bool keyboard = user == 0;
 #endif
-    const uint16_t touchBtns = user == 0 ? g_touchButtons.load(std::memory_order_relaxed) : 0;
+    const uint64_t curFrame = gpu::FrameCount();
+    uint16_t touchBtns = 0;
+    if (user == 0)
+    {
+        uint16_t bLatch = g_touchButtonsLatch.load(std::memory_order_acquire);
+        if (bLatch)
+        {
+            uint64_t f0 = g_touchButtonsLatchFrame.load(std::memory_order_acquire);
+            if (f0 == 0) g_touchButtonsLatchFrame.store(curFrame, std::memory_order_release);
+            else if (curFrame != f0)
+            {
+                g_touchButtonsLatch.store(0, std::memory_order_relaxed);
+                g_touchButtonsLatchFrame.store(0, std::memory_order_release);
+                bLatch = 0;
+            }
+        }
+        touchBtns = uint16_t(g_touchButtons.load(std::memory_order_relaxed) | bLatch);
+    }
     const uint16_t elsewhere = uint16_t((keyboard ? KeyboardButtons() : 0) |
                                         ScriptedButtons(user) | touchBtns);
     if (user == 0 || pad || elsewhere || g_scripted[user])
@@ -399,8 +444,24 @@ PPC_FUNC(__imp__XamInputGetState)
         }
 
         auto axis = [&](SDL_GamepadAxis a){ return pad ? SDL_GetGamepadAxis(pad, a) : int16_t(0); };
-        const uint8_t tTrig0 = user == 0 ? g_touchTriggers[0].load(std::memory_order_relaxed) : 0;
-        const uint8_t tTrig1 = user == 0 ? g_touchTriggers[1].load(std::memory_order_relaxed) : 0;
+        auto readTouchTrig = [&](int idx) -> uint8_t {
+            if (user != 0) return 0;
+            uint8_t tLatch = g_touchTriggersLatch[idx].load(std::memory_order_acquire);
+            if (tLatch)
+            {
+                uint64_t f0 = g_touchTriggersLatchFrame[idx].load(std::memory_order_acquire);
+                if (f0 == 0) g_touchTriggersLatchFrame[idx].store(curFrame, std::memory_order_release);
+                else if (curFrame != f0)
+                {
+                    g_touchTriggersLatch[idx].store(0, std::memory_order_relaxed);
+                    g_touchTriggersLatchFrame[idx].store(0, std::memory_order_release);
+                    tLatch = 0;
+                }
+            }
+            return std::max(g_touchTriggers[idx].load(std::memory_order_relaxed), tLatch);
+        };
+        const uint8_t tTrig0 = readTouchTrig(0);
+        const uint8_t tTrig1 = readTouchTrig(1);
         uint8_t triggers[2] = {
             uint8_t(std::max<int>({ axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >> 7,
                                     int(g_scriptTriggers[user][0]), int(tTrig0) })),
@@ -421,6 +482,27 @@ PPC_FUNC(__imp__XamInputGetState)
         }
         if (user == 0)
         {
+#if !defined(__APPLE__)
+            static const bool s_shotDiag = std::getenv("BF3_MP_SHOT_TEST") != nullptr;
+            if (s_shotDiag)
+            {
+                static uint64_t s_lastF = 0;
+                static uint32_t s_pollsThisF = 0, s_maxPolls = 0, s_firePolls = 0, s_totalPolls = 0;
+                const uint64_t f = gpu::FrameCount();
+                if (f != s_lastF)
+                {
+                    if (s_pollsThisF > s_maxPolls) s_maxPolls = s_pollsThisF;
+                    s_lastF = f;
+                    s_pollsThisF = 0;
+                }
+                ++s_pollsThisF;
+                ++s_totalPolls;
+                if (triggers[1] > 128) ++s_firePolls;
+                if (s_totalPolls % 300 == 0)
+                    std::fprintf(stderr, "[inputdiag] polls=%u maxPollsPerFrame=%u firePolls=%u\n",
+                                 s_totalPolls, s_maxPolls, s_firePolls);
+            }
+#endif
             // What a person did, before the autopilot adds to it: a recorded
             // route keeps the presses (MW2_RECORD_PATH), and every shot is logged.
             player::SawPad(b, triggers[1]);
@@ -522,7 +604,7 @@ PPC_FUNC(__imp__XamInputGetState)
 }
 
 PPC_FUNC(__imp__XamInputGetCapabilities)
-{
+{ BF3_TRACE_IMPORT("XamInputGetCapabilities");
     uint32_t user = ctx.r3.u32;
     auto* caps = GuestPtr<XInputCapabilities>(ctx.r5.u32);
     if (!caps) { ctx.r3.u64 = X_ERROR_DEVICE_NOT_CONNECTED; return; }
@@ -551,7 +633,7 @@ PPC_FUNC(__imp__XamInputGetCapabilities)
 }
 
 PPC_FUNC(__imp__XamInputSetState)
-{
+{ BF3_TRACE_IMPORT("XamInputSetState");
     const uint32_t user = ctx.r3.u32;
     if (user >= 4) { ctx.r3.u64 = X_ERROR_DEVICE_NOT_CONNECTED; return; }
     auto* v = GuestPtr<XInputVibration>(ctx.r5.u32);

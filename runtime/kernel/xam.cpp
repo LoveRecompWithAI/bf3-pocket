@@ -5,6 +5,7 @@
 // (online::Live()), the player is signed in to Live and XAM stands in for the
 // parts of it a private match needs: sessions, invitations, and Live storage
 // kept on this machine.
+#include "import_trace.h"
 #include <ppc_recomp_shared.h>
 #include "kernel.h"
 #include "objects.h"
@@ -229,7 +230,7 @@ void kernel::PostNotification(uint32_t id, uint32_t param)
 
 // (areas, version)
 PPC_FUNC(__imp__XamNotifyCreateListener)
-{
+{ BF3_TRACE_IMPORT("XamNotifyCreateListener");
     auto listener = std::make_shared<NotifyListener>();
     listener->areas = ctx.r3.u64;
     // Signed in to Live, the connection came up before the title was there to
@@ -252,7 +253,7 @@ PPC_FUNC(__imp__XamNotifyCreateListener)
 
 // (listener, onlyThisId or 0, idOut, paramOut): 1 when one was taken.
 PPC_FUNC(__imp__XNotifyGetNext)
-{
+{ BF3_TRACE_IMPORT("XNotifyGetNext");
     auto listener = LookupHandleAs<NotifyListener>(ctx.r3.u32);
     auto* id = GuestPtr<be32>(ctx.r5.u32);
     auto* param = GuestPtr<be32>(ctx.r6.u32);
@@ -274,18 +275,18 @@ PPC_FUNC(__imp__XNotifyGetNext)
     }
 }
 
-PPC_FUNC(__imp__XNotifyPositionUI) { ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__XNotifyPositionUI) { BF3_TRACE_IMPORT("XNotifyPositionUI"); ctx.r3.u64 = 0; }
 
 // Zero for nobody, one for a local profile, two for a player on Live.
 PPC_FUNC(__imp__XamUserGetSigninState)
-{
+{ BF3_TRACE_IMPORT("XamUserGetSigninState");
     ctx.r3.u64 = WhoIs(ctx.r3.u32).state;
 }
 
 // (user, typeMask, xuidOut). Mask 1 asks for the offline XUID, 2 and 4 for the
 // online one, which a player signed in to Live has.
 PPC_FUNC(__imp__XamUserGetXUID)
-{
+{ BF3_TRACE_IMPORT("XamUserGetXUID");
     const Who who = WhoIs(ctx.r3.u32);
     if (!who.state) { ctx.r3.u64 = X_ERROR_NO_SUCH_USER; return; }
     if (auto* xuid = GuestPtr<be64>(ctx.r5.u32)) *xuid = who.online && (ctx.r4.u32 & 6) ? who.online : who.offline;
@@ -293,7 +294,7 @@ PPC_FUNC(__imp__XamUserGetXUID)
 }
 
 PPC_FUNC(__imp__XamUserGetName)
-{
+{ BF3_TRACE_IMPORT("XamUserGetName");
     const Who who = WhoIs(ctx.r3.u32);
     if (!who.state) { ctx.r3.u64 = X_ERROR_NO_SUCH_USER; return; }
     if (auto* name = GuestPtr<char>(ctx.r4.u32))
@@ -307,7 +308,7 @@ PPC_FUNC(__imp__XamUserGetName)
 // (user, flags, infoOut). Flags 1 asks for the online XUID only, 2 for the
 // offline one; with neither, a Live player is named by the online one.
 PPC_FUNC(__imp__XamUserGetSigninInfo)
-{
+{ BF3_TRACE_IMPORT("XamUserGetSigninInfo");
     // XUSER_SIGNIN_INFO { xuid, flags, state, guestNumber, sponsorIndex, name[16] }
     const Who who = WhoIs(ctx.r3.u32);
     if (!who.state) { ctx.r3.u64 = X_ERROR_NO_SUCH_USER; return; }
@@ -326,25 +327,25 @@ PPC_FUNC(__imp__XamUserGetSigninInfo)
 // Offline every Live privilege is denied, which is what "no gold" looks like;
 // signed in to Live, the player has them all.
 PPC_FUNC(__imp__XamUserCheckPrivilege)
-{
+{ BF3_TRACE_IMPORT("XamUserCheckPrivilege");
     if (auto* result = GuestPtr<be32>(ctx.r5.u32)) *result = WhoIs(ctx.r3.u32).state == kSignedInToLive ? 1 : 0;
     ctx.r3.u64 = X_ERROR_SUCCESS;
 }
 
 PPC_FUNC(__imp__XamUserAreUsersFriends)
-{
+{ BF3_TRACE_IMPORT("XamUserAreUsersFriends");
     if (auto* result = GuestPtr<be32>(ctx.r5.u32)) *result = 0;
     ctx.r3.u64 = X_ERROR_SUCCESS;
 }
 
 // The profile settings calls are in profile.cpp.
 
-PPC_FUNC(__imp__XamUserCreateStatsEnumerator){ ctx.r3.u64 = X_ERROR_NOT_FOUND; }
+PPC_FUNC(__imp__XamUserCreateStatsEnumerator){ BF3_TRACE_IMPORT("XamUserCreateStatsEnumerator"); ctx.r3.u64 = X_ERROR_NOT_FOUND; }
 
 // (panes, flags). The console's sign-in screen, which is signin.h's here; the
 // title hears of what was chosen as a change of who is signed in.
 PPC_FUNC(__imp__XamShowSigninUI)
-{
+{ BF3_TRACE_IMPORT("XamShowSigninUI");
     signin::Ask();
     ctx.r3.u64 = X_ERROR_SUCCESS;
 }
@@ -360,7 +361,7 @@ PPC_FUNC(__imp__XamShowSigninUI)
 //
 // (userIndex, contentType, contentFlags, bytesNeeded, deviceIdOut, overlapped)
 PPC_FUNC(__imp__XamShowDeviceSelectorUI)
-{
+{ BF3_TRACE_IMPORT("XamShowDeviceSelectorUI");
     // The hard disk, as the content layer in content.cpp reports it.
     if (auto* deviceId = GuestPtr<be32>(ctx.r7.u32)) *deviceId = kSaveDeviceId;
     const uint32_t overlapped = ctx.r8.u32;
@@ -368,16 +369,16 @@ PPC_FUNC(__imp__XamShowDeviceSelectorUI)
     CompleteOverlapped(overlapped, X_ERROR_SUCCESS);
     ctx.r3.u64 = X_ERROR_IO_PENDING;
 }
-PPC_FUNC(__imp__XamShowMessageBoxUIEx)     { ctx.r3.u64 = X_ERROR_NOT_FOUND; }
+PPC_FUNC(__imp__XamShowMessageBoxUIEx)     { BF3_TRACE_IMPORT("XamShowMessageBoxUIEx"); ctx.r3.u64 = X_ERROR_NOT_FOUND; }
 // The lobby's "Invite friends": the service's own picker, where it has one.
 PPC_FUNC(__imp__XamShowFriendsUI)
-{
+{ BF3_TRACE_IMPORT("XamShowFriendsUI");
     if (auto* service = online::Get()) service->InviteFriends();
     ctx.r3.u64 = X_ERROR_SUCCESS;
 }
-PPC_FUNC(__imp__XamShowGamerCardUIForXUID) { ctx.r3.u64 = X_ERROR_SUCCESS; }
+PPC_FUNC(__imp__XamShowGamerCardUIForXUID) { BF3_TRACE_IMPORT("XamShowGamerCardUIForXUID"); ctx.r3.u64 = X_ERROR_SUCCESS; }
 PPC_FUNC(__imp__XamShowDirtyDiscErrorUI)
-{
+{ BF3_TRACE_IMPORT("XamShowDirtyDiscErrorUI");
     LOGE("the title reported a dirty disc and asked for the error UI");
     ctx.r3.u64 = X_ERROR_SUCCESS;
 }
@@ -901,7 +902,7 @@ namespace
 
 // (handleOut)
 PPC_FUNC(__imp__XamSessionCreateHandle)
-{
+{ BF3_TRACE_IMPORT("XamSessionCreateHandle");
     auto session = std::make_shared<SessionObject>();
     session->guest = kernel::AllocateGuest(64, 16);
     if (session->guest) std::memset(GuestPtr<uint8_t>(session->guest), 0, 64);
@@ -912,20 +913,20 @@ PPC_FUNC(__imp__XamSessionCreateHandle)
 
 // (handle, objectOut)
 PPC_FUNC(__imp__XamSessionRefObjByHandle)
-{
+{ BF3_TRACE_IMPORT("XamSessionRefObjByHandle");
     auto session = LookupHandleAs<SessionObject>(ctx.r3.u32);
     if (auto* out = GuestPtr<be32>(ctx.r4.u32)) *out = session ? session->guest : 0;
     ctx.r3.u64 = session ? X_ERROR_SUCCESS : X_ERROR_INVALID_HANDLE;
 }
 
 PPC_FUNC(__imp__XMsgInProcessCall)
-{
+{ BF3_TRACE_IMPORT("XMsgInProcessCall");
     // (app, message, param1, param2)
     ctx.r3.u64 = XamMessage(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32).result;
 }
 
 PPC_FUNC(__imp__XMsgStartIORequest)
-{
+{ BF3_TRACE_IMPORT("XMsgStartIORequest");
     // (app, message, overlapped, buffer, length). The asynchronous form of the
     // same call: it finishes inline here, but the caller polls the overlapped
     // block, so the answer has to go there and the call itself say "pending".
@@ -937,7 +938,7 @@ PPC_FUNC(__imp__XMsgStartIORequest)
 }
 
 PPC_FUNC(__imp__XMsgStartIORequestEx)
-{
+{ BF3_TRACE_IMPORT("XMsgStartIORequestEx");
     // (app, message, overlapped, buffer, length, options)
     const Reply reply = XamMessage(ctx.r3.u32, ctx.r4.u32, ctx.r6.u32, ctx.r7.u32);
     const uint32_t overlapped = ctx.r5.u32;
@@ -947,13 +948,13 @@ PPC_FUNC(__imp__XMsgStartIORequestEx)
 }
 
 PPC_FUNC(__imp__XMsgCompleteIORequest)
-{
+{ BF3_TRACE_IMPORT("XMsgCompleteIORequest");
     // (overlapped, result, extendedError, bytesTransferred)
     CompleteOverlappedEx(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32);
     ctx.r3.u64 = X_ERROR_SUCCESS;
 }
 
-PPC_FUNC(__imp__XMsgCancelIORequest)  { ctx.r3.u64 = X_ERROR_SUCCESS; }
+PPC_FUNC(__imp__XMsgCancelIORequest)  { BF3_TRACE_IMPORT("XMsgCancelIORequest"); ctx.r3.u64 = X_ERROR_SUCCESS; }
 
 // Enumerators: the title asks XAM for a list -- content packages, Live's
 // title servers, friends -- by a handle it then pages through. Nothing here
@@ -1114,7 +1115,7 @@ uint32_t kernel::CreateCrossTitleContentEnumerator(uint32_t deviceId, uint32_t c
 
 // (user, app, openMessage, closeMessage, extraSize, itemCount, flags, handleOut)
 PPC_FUNC(__imp__XamCreateEnumeratorHandle)
-{
+{ BF3_TRACE_IMPORT("XamCreateEnumeratorHandle");
     const uint32_t handle = NewEnumerator(
         ctx.r7.u32, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r8.u32, ctx.r9.u32, true);
     if (auto* out = GuestPtr<be32>(ctx.r10.u32)) *out = handle;
@@ -1123,7 +1124,7 @@ PPC_FUNC(__imp__XamCreateEnumeratorHandle)
 
 // (handle, extraOut)
 PPC_FUNC(__imp__XamGetPrivateEnumStructureFromHandle)
-{
+{ BF3_TRACE_IMPORT("XamGetPrivateEnumStructureFromHandle");
     auto enumerator = LookupHandleAs<Enumerator>(ctx.r3.u32);
     if (auto* out = GuestPtr<be32>(ctx.r4.u32)) *out = enumerator ? enumerator->extra : 0;
     ctx.r3.u64 = enumerator ? X_ERROR_SUCCESS : X_ERROR_INVALID_HANDLE;
@@ -1131,7 +1132,7 @@ PPC_FUNC(__imp__XamGetPrivateEnumStructureFromHandle)
 
 // (user, device, contentType, flags, itemCount, bufferSizeOut, handleOut)
 PPC_FUNC(__imp__XamContentCreateEnumerator)
-{
+{ BF3_TRACE_IMPORT("XamContentCreateEnumerator");
     const uint32_t device = ctx.r4.u32;
     const uint32_t contentType = ctx.r5.u32;
     const uint32_t itemCount = ctx.r7.u32 ? ctx.r7.u32 : 1u;
@@ -1148,7 +1149,7 @@ PPC_FUNC(__imp__XamContentCreateEnumerator)
 }
 
 PPC_FUNC(__imp__XamUserCreateAchievementEnumerator)
-{
+{ BF3_TRACE_IMPORT("XamUserCreateAchievementEnumerator");
     const uint32_t handle = NewEnumerator(0);
     if (auto* sizeOut = GuestPtr<be32>(ctx.r9.u32)) *sizeOut = ctx.r8.u32 * 0x1C4u;
     if (auto* handleOut = GuestPtr<be32>(ctx.r10.u32)) *handleOut = handle;
@@ -1157,7 +1158,7 @@ PPC_FUNC(__imp__XamUserCreateAchievementEnumerator)
 
 // (handle, flags, buffer, bufferSize, itemsOut, overlapped)
 PPC_FUNC(__imp__XamEnumerate)
-{
+{ BF3_TRACE_IMPORT("XamEnumerate");
     auto enumerator = LookupHandleAs<Enumerator>(ctx.r3.u32);
     if (!enumerator) { ctx.r3.u64 = X_ERROR_INVALID_HANDLE; return; }
 
@@ -1204,7 +1205,7 @@ PPC_FUNC(__imp__XamEnumerate)
 // XamGetSystemVersion, XGetLanguage and XGetAVPack are in misc.cpp.
 
 PPC_FUNC(__imp__XamAlloc)
-{
+{ BF3_TRACE_IMPORT("XamAlloc");
     // (flags, size, outPointer)
     uint32_t address = kernel::AllocateGuest(ctx.r4.u32, 16);
     if (auto* out = GuestPtr<be32>(ctx.r5.u32)) *out = address;
@@ -1212,13 +1213,13 @@ PPC_FUNC(__imp__XamAlloc)
 }
 
 PPC_FUNC(__imp__XamFree)
-{
+{ BF3_TRACE_IMPORT("XamFree");
     kernel::FreeGuest(ctx.r3.u32);
     ctx.r3.u64 = X_ERROR_SUCCESS;
 }
 
 PPC_FUNC(__imp__ExGetXConfigSetting)
-{
+{ BF3_TRACE_IMPORT("ExGetXConfigSetting");
     uint32_t category = ctx.r3.u32, setting = ctx.r4.u32;
     uint32_t buffer = ctx.r5.u32, size = ctx.r6.u32;
 
@@ -1229,7 +1230,8 @@ PPC_FUNC(__imp__ExGetXConfigSetting)
         switch (setting)
         {
         case 0x0001: value = 0;  width = 1; break;   // timezone-ish
-        case 0x0002: value = 1;  width = 4; break;   // language: English
+        case 0x0002:
+        case 0x0009: value = kernel::LanguageId(); width = 4; break;   // XCONFIG_USER_LANGUAGE (0x0009)
         case 0x0003: value = 0;  width = 4; break;   // video flags
         default: break;
         }

@@ -1,0 +1,13 @@
+name = "bf3-recomp-lobby"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+
+[durable_objects]
+bindings = [
+  { name = "LOBBY", class_name = "LobbyCoordinator" },
+  { name = "RELAY", class_name = "MatchRelay" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LobbyCoordinator", "MatchRelay"]

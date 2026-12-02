@@ -1,4 +1,5 @@
 #include "service.h"
+#include "p2p.h"
 #include "../log.h"
 #include "../console.h"
 #include "../kernel/kernel.h"
@@ -12,6 +13,8 @@ namespace
         std::unique_ptr<online::Service> (*make)();
     };
     constexpr Backend kBackends[] = {
+        { "p2p",   online::MakeP2P },     // online P2P mode only (Start() fails outside BF3_ONLINE_MODE)
+        { "local", online::MakeLocal },   // offline MP only (Start() fails outside BF3_MP)
 #ifdef MW2_ONLINE_STEAM
         { "steam", online::MakeSteam },
 #endif
@@ -38,7 +41,7 @@ online::Service* online::Get()
             made.reset();
             LOGW("online: %s did not start", backend.name);
         }
-        if (kBackends[0].make) LOGW("online: no service started; the title stays offline");
+        if (kBackends[1].make) LOGW("online: no service started; the title stays offline");
         return static_cast<Service*>(nullptr);
     }();
     return service;
