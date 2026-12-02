@@ -109,9 +109,23 @@ Place your own Battlefield 3 Xbox 360 **Disc 2** (campaign) and **Disc 1** (mult
 
 1. Open **BF3 Pocket**.
 2. Read and accept the **ownership attestation** and choose your **in-game language** (English, French, German, Spanish, Italian, Polish, or Russian).
-3. Select your **Disc 2** and **Disc 1** `.iso` files in the iOS Files picker (together or one after the other — the app detects Disc 1 vs. Disc 2 automatically regardless of file names).
+3. Select your **Disc 2** (campaign) and **Disc 1** (multiplayer) `.iso` files in the iOS Files picker (together or one after the other — the app detects Disc 1 vs. Disc 2 automatically regardless of file names).
 4. Wait for the **streaming extraction** to finish (the app reads directly from the `.iso` without duplicating the full 8.7 GB image, skips `$SystemUpdate`, shows progress + ETA, and supports cancel/resume).
 5. Play! The **first launch is slower** while shaders and pipelines are compiled and cached; subsequent launches are much faster. You can delete extracted data anytime from the **Settings** menu.
+
+### Step 5: enable full bots for Offline Multiplayer (`fun-bots`)
+
+To play **Offline Local Multiplayer** with full tactical bots, you need both your **Disc 1 (Multiplayer) `.iso`** (imported in Step 4) and [**fun-bots**](https://github.com/Joe91/fun-bots) (not bundled in the IPA because `fun-bots` does not publish an open-source license):
+
+1. Download **fun-bots** from [github.com/Joe91/fun-bots](https://github.com/Joe91/fun-bots) (latest release or *Code ▸ Download ZIP*) and unzip it.
+2. Open the iOS **Files** app and copy the folder into **On My iPhone ▸ BF3App ▸ `fun-bots`** so the layout looks like:
+   ```
+   On My iPhone / BF3App / fun-bots /
+     ├── ext/Server/__init__.lua
+     ├── mapfiles/
+     └── navzones/
+   ```
+3. Open **BF3 Pocket ▸ Local Multiplayer** — the menu will automatically detect it and display **`fun-bots ✓`**. (If you skip this step, the game still runs with basic built-in fallback bots.)
 
 ---
 
